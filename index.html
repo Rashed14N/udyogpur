@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%2338c6f4%22/%3E%3C/svg%3E" />
+    <title>Udyogpur — the city of enterprise</title>
+    <meta name="theme-color" content="#0d0f12" />
+    <meta name="description" content="Walk a 3D city block, step into the shops and look at the products up close." />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <link rel="stylesheet" href="/src/ui/style.css" />
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <!-- Loading -->
+    <div id="loading" class="overlay">
+      <div class="load-card">
+        <div class="brandline">MAIN STREET</div>
+        <div class="load-title" data-i18n="load.title">Building the city block…</div>
+        <div class="load-bar"><span id="load-progress"></span></div>
+        <div id="load-step" class="muted">…</div>
+      </div>
+    </div>
+
+    <!-- HUD -->
+    <div id="hud" class="hidden">
+      <div id="crosshair"></div>
+      <div id="prompt" class="hidden"></div>
+      <div id="location"><span class="pin"></span><span id="location-text"></span></div>
+      <div id="hints">
+        <span><kbd>W A S D</kbd> <span data-i18n="hint.walk">walk</span></span>
+        <span><kbd>Shift</kbd> <span data-i18n="hint.sprint">sprint</span></span>
+        <span><kbd>E</kbd> <span data-i18n="hint.interact">interact</span></span>
+        <span><kbd>Click</kbd> <span data-i18n="hint.click">walk there</span></span>
+        <span><kbd>V</kbd> <span data-i18n="hint.view">view</span></span>
+        <span><kbd>B</kbd> <span data-i18n="hint.bag">bag</span></span>
+        <span><kbd>N</kbd> <span data-i18n="hint.map">map</span></span>
+        <span><kbd>T</kbd> <span data-i18n="hint.sky">sky</span></span>
+        <span><kbd>1–9</kbd> <span data-i18n="hint.teleport">teleport</span></span>
+        <span><kbd>M</kbd> <span data-i18n="hint.sound">sound</span></span>
+        <span><kbd>L</kbd> বাংলা / EN</span>
+        <span><kbd>Esc</kbd> <span data-i18n="hint.menu">menu</span></span>
+      </div>
+      <div id="teleport-bar" class="teleports"></div>
+      <div id="stats"></div>
+      <canvas id="minimap" width="132" height="132" data-i18n-title="map.tip"></canvas>
+      <div id="hud-actions">
+        <button id="map-btn" class="hud-btn" data-i18n-title="map.tip"><span data-i18n="map.btn">Map</span> <kbd>N</kbd></button>
+        <button id="sky-btn" class="hud-btn" data-i18n-title="sky.tip"><span data-i18n="sky.btn">Sky</span> <kbd>T</kbd></button>
+        <button id="wallet-btn" class="hud-btn hidden" data-i18n-title="wallet.tip"><span class="coin-dot"></span><span id="wallet-text"></span></button>
+        <button id="bag-btn" class="bag-btn" data-i18n-title="bag.tip"><span data-i18n="bag">Bag</span> <span class="bag-count">0</span></button>
+      </div>
+    </div>
+    <div id="toast" class="hidden" role="status" aria-live="polite"></div>
+
+    <!-- Pause / start menu -->
+    <div id="menu" class="overlay hidden">
+      <div class="menu-card">
+        <div class="menu-top">
+          <div class="brandline">MAIN STREET</div>
+          <div class="lang-toggle" role="group" aria-label="Language / ভাষা">
+            <button data-lang="en">English</button><button data-lang="bn">বাংলা</button>
+          </div>
+        </div>
+        <h1 data-i18n="menu.title">Udyogpur</h1>
+        <p class="menu-city" data-i18n="menu.city">The city of enterprise · storefronts and startup plots</p>
+        <p class="muted" data-i18n="menu.lead"></p>
+        <div class="menu-actions">
+          <button id="enter-btn" class="primary big" data-i18n="menu.enter">Click to enter</button>
+          <button id="menu-bag" class="secondary big"><span data-i18n="bag">Bag</span> <span class="bag-count">0</span></button>
+        </div>
+        <div class="menu-actions">
+          <button id="menu-map" class="secondary"><span data-i18n="map.btn">Map</span> <kbd>N</kbd></button>
+          <button id="menu-sky" class="secondary"><span data-i18n="sky.btn">Sky</span> <kbd>T</kbd></button>
+        </div>
+        <button id="install-btn" class="secondary hidden" data-i18n="menu.install">Install as an app</button>
+        <div class="section-title" data-i18n="menu.teleport">Quick teleport</div>
+        <div id="menu-teleports" class="teleports"></div>
+        <div class="section-title" data-i18n="menu.settings">Settings</div>
+        <div class="settings">
+          <label><span data-i18n="opt.quality">Graphics quality</span>
+            <select id="opt-quality">
+              <option value="high" data-i18n="opt.high"></option>
+              <option value="medium" data-i18n="opt.medium"></option>
+              <option value="low" data-i18n="opt.low"></option>
+            </select>
+          </label>
+          <div class="sound-row">
+            <label class="check"><input type="checkbox" id="opt-sound" checked /> <span data-i18n="opt.sound">Sound</span> <kbd>M</kbd></label>
+            <label class="vol"><span data-i18n="opt.volume">Volume</span> <input type="range" id="opt-volume" min="0" max="1" step="0.05" value="0.7" /></label>
+          </div>
+          <label class="check"><input type="checkbox" id="opt-click" checked /> <span data-i18n="opt.clickWalk">Click the floor to walk there</span></label>
+          <label class="check"><input type="checkbox" id="opt-post" /> <span data-i18n="opt.post">Post-processing</span></label>
+          <label class="check"><input type="checkbox" id="opt-bob" checked /> <span data-i18n="opt.bob">Head-bob</span></label>
+          <label class="check"><input type="checkbox" id="opt-third" /> <span data-i18n="opt.third">Third-person camera</span> <kbd>V</kbd></label>
+          <label><span data-i18n="opt.character">Your character</span> <select id="opt-character"></select></label>
+          <label><span data-i18n="opt.sens">Mouse sensitivity</span> <input type="range" id="opt-sens" min="0.3" max="2.5" step="0.05" value="1" /></label>
+        </div>
+        <div class="controls-grid">
+          <div><kbd>W A S D</kbd> <span data-i18n="ctl.arrows">/ arrows</span></div><div data-i18n="ctl.walk"></div>
+          <div><kbd>Shift</kbd></div><div data-i18n="ctl.sprint"></div>
+          <div><kbd>E</kbd> <span data-i18n="ctl.click">/ click</span></div><div data-i18n="ctl.inspect"></div>
+          <div data-i18n="ctl.clickFloor">Click the floor</div><div data-i18n="ctl.walkThere"></div>
+          <div><kbd>B</kbd></div><div data-i18n="ctl.bag"></div>
+          <div><kbd>V</kbd></div><div data-i18n="ctl.view"></div>
+          <div><kbd>N</kbd></div><div data-i18n="ctl.map"></div>
+          <div><kbd>T</kbd></div><div data-i18n="ctl.sky"></div>
+          <div><kbd>1</kbd>–<kbd>5</kbd></div><div data-i18n="ctl.teleport"></div>
+          <div><kbd>M</kbd></div><div data-i18n="ctl.mute"></div>
+          <div><kbd>L</kbd></div><div data-i18n="ctl.lang"></div>
+          <div><kbd>Esc</kbd></div><div data-i18n="ctl.pause"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Product inspector -->
+    <div id="inspector" class="overlay hidden">
+      <div class="inspector-card">
+        <div id="inspector-view"><div class="drag-hint" data-i18n="insp.drag">Drag to rotate · scroll to zoom</div></div>
+        <div class="inspector-details">
+          <div class="brand-badge"><img id="insp-logo" alt="" /><span id="insp-brand"></span></div>
+          <div id="insp-badge" class="pill"></div>
+          <h2 id="insp-name"></h2>
+          <div id="insp-price" class="price"></div>
+          <p id="insp-blurb" class="muted"></p>
+          <ul id="insp-specs"></ul>
+          <div class="cta-row">
+            <button id="insp-cta" class="primary"></button>
+            <a id="insp-visit" class="secondary" target="_blank" rel="noopener" data-i18n="insp.visit">Visit Store ↗</a>
+          </div>
+          <div class="cta-row">
+            <button id="insp-share" class="secondary" data-i18n="insp.share">Copy product link</button>
+            <button id="insp-bag" class="secondary"><span data-i18n="insp.viewBag">View bag</span> <span class="bag-count">0</span></button>
+          </div>
+          <button id="insp-close" class="ghost"><span data-i18n="insp.back">Back to the store</span> <kbd>Esc</kbd></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- City Center counters -->
+    <div id="centre" class="overlay hidden">
+      <div class="menu-card centre-card">
+        <div class="cart-head">
+          <div><div class="brandline" id="centre-floor"></div><h2 id="centre-title"></h2></div>
+          <button id="centre-close" class="ghost"><span data-i18n="cart.back">Back</span> <kbd>Esc</kbd></button>
+        </div>
+        <div id="centre-body"></div>
+      </div>
+    </div>
+    <!-- Shopping bag + checkout -->
+    <div id="cart" class="overlay hidden">
+      <div class="menu-card cart-card">
+        <div class="cart-head">
+          <h2 id="cart-title"></h2>
+          <button id="cart-close" class="ghost"><span data-i18n="cart.back">Back</span> <kbd>Esc</kbd></button>
+        </div>
+
+        <div id="cart-step-bag" class="cart-step">
+          <ul id="cart-lines"></ul>
+          <p id="cart-empty" class="muted"><span data-i18n="cart.empty"></span> <kbd>E</kbd></p>
+          <div class="cart-total"><span data-i18n="cart.subtotal">Subtotal</span><span id="cart-subtotal">$0</span></div>
+          <button id="cart-checkout" class="primary big" data-i18n="cart.checkout">Checkout</button>
+        </div>
+
+        <form id="cart-step-form" class="cart-step settings hidden" autocomplete="on">
+          <label><span data-i18n="cart.name">Full name</span> <input name="name" required maxlength="80" autocomplete="name" /></label>
+          <label><span data-i18n="cart.phone">Phone</span> <input name="phone" required inputmode="tel" pattern="[0-9০-৯+ \-]{7,20}" maxlength="20" autocomplete="tel" /></label>
+          <label><span data-i18n="cart.address">Delivery address</span> <textarea name="address" required rows="2" maxlength="300" autocomplete="street-address"></textarea></label>
+          <fieldset class="pay">
+            <legend data-i18n="cart.payment">Payment</legend>
+            <label class="check"><input type="radio" name="payment" value="cod" checked /> <span data-i18n="pay.cod"></span></label>
+            <label class="check"><input type="radio" name="payment" value="bkash" /> <span data-i18n="pay.bkash"></span></label>
+            <label class="check"><input type="radio" name="payment" value="nagad" /> <span data-i18n="pay.nagad"></span></label>
+          </fieldset>
+          <p class="muted small" data-i18n="cart.demo"></p>
+          <div class="cart-total"><span data-i18n="cart.total">Total</span><span id="cart-form-total">$0</span></div>
+          <div class="cta-row">
+            <button type="button" id="cart-back" class="secondary" data-i18n="cart.backToBag">Back to bag</button>
+            <button type="submit" class="primary" data-i18n="cart.place">Place order</button>
+          </div>
+        </form>
+
+        <div id="cart-step-done" class="cart-step hidden">
+          <p class="done-mark">✓</p>
+          <p><span data-i18n="cart.order">Order</span> <strong id="cart-order-id"></strong> <span data-i18n="cart.isPlaced">is placed.</span></p>
+          <p id="cart-order-summary" class="muted"></p>
+          <button id="cart-continue" class="primary big" data-i18n="cart.continue">Continue shopping</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- City map (2.4 km) -->
+    <div id="map" class="overlay hidden">
+      <div class="menu-card map-card">
+        <div class="cart-head">
+          <h2 data-i18n="map.title">Udyogpur</h2>
+          <div class="map-actions">
+            <button id="map-sky" class="secondary"><span data-i18n="map.sky">Sky view</span> <kbd>T</kbd></button>
+            <button id="map-close" class="ghost"><span data-i18n="cart.back">Back</span> <kbd>Esc</kbd></button>
+          </div>
+        </div>
+        <div class="map-body">
+          <div class="map-stage">
+            <canvas id="map-canvas"></canvas>
+            <div id="map-tip" class="hidden"></div>
+            <div class="map-zoom">
+              <button id="map-zin" data-i18n-title="map.zin">+</button>
+              <button id="map-zout" data-i18n-title="map.zout">−</button>
+              <button id="map-me" data-i18n-title="map.me">◎</button>
+            </div>
+          </div>
+          <div class="map-side">
+            <div class="section-title" data-i18n="map.districts">Districts</div>
+            <ul id="map-districts"></ul>
+            <div class="map-legend">
+              <span><i class="sw free"></i> <span data-i18n="map.legend.free">Free plot</span></span>
+              <span><i class="sw open"></i> <span data-i18n="map.legend.open">Open store</span></span>
+              <span><i class="sw road"></i> <span data-i18n="map.legend.road">Avenue</span></span>
+              <span><i class="sw main"></i> <span data-i18n="map.mainStreet">Main Street</span></span>
+            </div>
+          </div>
+        </div>
+        <div class="muted small" data-i18n="map.help"></div>
+      </div>
+    </div>
+
+    <!-- Sky view -->
+    <div id="sky-ui" class="hidden">
+      <canvas id="sky-labels"></canvas>
+      <div class="sky-bar">
+        <div class="sky-title"><strong data-i18n="sky.title">Sky view</strong><span class="muted" data-i18n="sky.help"></span></div>
+        <div class="sky-actions">
+          <button id="sky-map" class="secondary"><span data-i18n="map.btn">Map</span> <kbd>N</kbd></button>
+          <button id="sky-exit" class="primary"><span data-i18n="sky.back">Back to the street</span> <kbd>T</kbd></button>
+        </div>
+      </div>
+      <div class="sky-zoom">
+        <button id="sky-zin" data-i18n-title="map.zin">+</button>
+        <button id="sky-zout" data-i18n-title="map.zout">−</button>
+        <button id="sky-north" data-i18n-title="sky.north">N</button>
+      </div>
+    </div>
+
+    <!-- Selected plot / spot -->
+    <div id="place-card" class="hidden">
+      <div class="pc-top"><span id="pc-dot"></span><strong id="pc-title"></strong><button id="pc-close" class="ghost" aria-label="Close">✕</button></div>
+      <div id="pc-sub" class="muted"></div>
+      <div id="pc-badge" class="pill"></div>
+      <ul id="pc-facts"></ul>
+      <button id="pc-go" class="primary"></button>
+    </div>
+
+    <!-- Someone you are talking to -->
+    <div id="npc-card" class="hidden" role="status" aria-live="polite">
+      <div class="pc-top"><span id="npc-dot"></span><strong id="npc-name"></strong><span id="npc-cat" class="pill"></span></div>
+      <div id="npc-role" class="muted"></div>
+      <p id="npc-line"></p>
+      <div id="npc-note" class="muted" data-i18n="npc.fictional">Fictional character</div>
+    </div>
+
+    <!-- Touch controls -->
+    <div id="touch-ui" class="hidden">
+      <div id="stick-zone"><div id="stick-base"><div id="stick-knob"></div></div></div>
+      <div id="look-zone"></div>
+      <div class="touch-buttons">
+        <button id="t-interact">E</button>
+        <button id="t-map" aria-label="Map">🗺</button>
+        <button id="t-sky" aria-label="Sky view">☁</button>
+        <button id="t-sprint" data-i18n="touch.run">Run</button>
+        <button id="t-menu">☰</button>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

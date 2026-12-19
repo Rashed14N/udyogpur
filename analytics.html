@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%2338c6f4%22/%3E%3C/svg%3E" />
+    <title>Main Street — Store analytics</title>
+    <link rel="stylesheet" href="/src/analytics/dashboard.css" />
+  </head>
+  <body class="viz-root">
+    <header class="top">
+      <div>
+        <div class="brandline">MAIN STREET</div>
+        <h1>Store analytics</h1>
+        <p id="scope" class="muted"></p>
+      </div>
+      <div class="actions">
+        <a class="btn" href="/">Back to the city</a>
+        <button id="export" class="btn">Export JSON</button>
+        <button id="clear" class="btn danger">Clear data</button>
+      </div>
+    </header>
+
+    <main id="content">
+      <section class="tiles" id="tiles" aria-label="Key numbers"></section>
+
+      <section class="card">
+        <h2>Visitor funnel</h2>
+        <p class="muted small">Share of visits that reached each step at least once.</p>
+        <div id="funnel" class="funnel"></div>
+      </section>
+
+      <section class="card">
+        <h2>Stores</h2>
+        <div class="table-wrap"><table id="stores"></table></div>
+      </section>
+
+      <section class="card">
+        <h2>Products</h2>
+        <p class="muted small">"Looked at" means the visitor kept the product in the crosshair for at least 0.8 s. Bars compare products within each column.</p>
+        <div class="table-wrap"><table id="products"></table></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>Where people walk</h2>
+            <p class="muted small">Time spent per square metre, seen from above. Circles are product displays. Hover a square or circle for details.</p>
+          </div>
+          <div class="seg" role="group" aria-label="Floor">
+            <button data-level="0" class="on">Ground floor &amp; street</button>
+            <button data-level="1">Upper floors</button>
+          </div>
+        </div>
+        <div class="heat-wrap"><canvas id="heat" width="1200" height="560" aria-label="Heatmap of walking time"></canvas></div>
+        <div class="legend"><span>Less time</span><span class="ramp"></span><span>More time</span></div>
+      </section>
+
+      <section class="card">
+        <h2>Latest events</h2>
+        <div class="table-wrap"><table id="events"></table></div>
+      </section>
+    </main>
+
+    <div id="empty" class="card empty hidden">
+      <h2>No visits recorded yet</h2>
+      <p class="muted">Open the city, walk into a store and look at a few products. This page fills in by itself while you walk.</p>
+      <a class="btn primary" href="/">Open the city</a>
+    </div>
+
+    <div id="tip" class="tip hidden" role="tooltip"></div>
+    <script type="module" src="/src/analytics/dashboard.ts"></script>
+  </body>
+</html>

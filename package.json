@@ -1,0 +1,32 @@
+{
+  "name": "virtual-city-storefront",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Walkable 3D city block with two branded two-story stores (Three.js + Rapier).",
+  "scripts": {
+    "predev": "node scripts/copy-decoders.mjs",
+    "dev": "vite",
+    "prebuild": "node scripts/copy-decoders.mjs",
+    "build": "tsc --noEmit && vite build && node scripts/precompress.mjs",
+    "preview": "vite preview",
+    "serve": "node scripts/serve.mjs",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "vitest run",
+    "test:e2e": "node tests/e2e/run.mjs",
+    "test": "npm run test:unit && npm run build && npm run test:e2e",
+    "db:sql": "node scripts/db-sql.mjs"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "@supabase/supabase-js": "^2.120.1",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "puppeteer-core": "^25.19.0",
+    "typescript": "~5.9.3",
+    "vite": "^8.0.0",
+    "vitest": "^5.1.2"
+  }
+}
