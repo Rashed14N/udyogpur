@@ -40,20 +40,20 @@ def make_mat(name, rgba, roughness=0.65, metallic=0.0, alpha=1.0, emission=None,
     return mat
 
 
-# Curated luxury minimalist architectural palette (sRGB -> linear-ish balanced values)
-m_stucco = make_mat("Stucco_OffWhite", (0.86, 0.83, 0.78, 1.0), roughness=0.82)
-m_charcoal = make_mat("Charcoal_Metal", (0.045, 0.052, 0.065, 1.0), roughness=0.38, metallic=0.45)
-m_concrete = make_mat("Concrete_WarmGrey", (0.42, 0.41, 0.39, 1.0), roughness=0.78)
-m_oak = make_mat("Timber_WarmOak", (0.36, 0.19, 0.08, 1.0), roughness=0.58)
-m_bronze = make_mat("Bronze_Anodized", (0.14, 0.11, 0.08, 1.0), roughness=0.32, metallic=0.75)
-m_glass = make_mat("Glass_Tinted", (0.18, 0.30, 0.38, 1.0), roughness=0.06, metallic=0.15, alpha=0.45)
-m_glass_dark = make_mat("Glass_Window", (0.08, 0.14, 0.19, 1.0), roughness=0.08, metallic=0.35)
-m_glass_lit = make_mat("Glass_WarmLit", (0.92, 0.74, 0.46, 1.0), roughness=0.15, emission=(0.95, 0.72, 0.38, 1.0), emission_strength=0.9)
-m_foliage = make_mat("Foliage_Olive", (0.07, 0.21, 0.08, 1.0), roughness=0.85)
-m_foliage_light = make_mat("Foliage_Sage", (0.11, 0.28, 0.10, 1.0), roughness=0.82)
-m_led = make_mat("LED_WarmCove", (1.0, 0.88, 0.64, 1.0), roughness=0.2, emission=(1.0, 0.85, 0.55, 1.0), emission_strength=3.5)
-m_linen = make_mat("Fabric_Linen", (0.76, 0.72, 0.66, 1.0), roughness=0.9)
-m_stone_light = make_mat("Travertine", (0.72, 0.67, 0.59, 1.0), roughness=0.65)
+# Rich Dark-Luxury Architectural Palette (NO mostly-white stucco!)
+m_stucco = make_mat("Facade_WarmSlate", (0.14, 0.16, 0.20, 1.0), roughness=0.72)
+m_charcoal = make_mat("Charcoal_Metal", (0.04, 0.045, 0.055, 1.0), roughness=0.34, metallic=0.55)
+m_concrete = make_mat("Concrete_DeepGrey", (0.20, 0.20, 0.22, 1.0), roughness=0.76)
+m_oak = make_mat("Timber_WarmWalnut", (0.34, 0.17, 0.07, 1.0), roughness=0.52)
+m_bronze = make_mat("Champagne_Brass", (0.58, 0.42, 0.20, 1.0), roughness=0.28, metallic=0.82)
+m_glass = make_mat("Glass_Tinted", (0.14, 0.28, 0.36, 1.0), roughness=0.06, metallic=0.2, alpha=0.45)
+m_glass_dark = make_mat("Glass_Window", (0.06, 0.12, 0.18, 1.0), roughness=0.06, metallic=0.4)
+m_glass_lit = make_mat("Glass_WarmLit", (0.95, 0.70, 0.38, 1.0), roughness=0.14, emission=(0.95, 0.68, 0.34, 1.0), emission_strength=1.1)
+m_foliage = make_mat("Foliage_Olive", (0.06, 0.20, 0.07, 1.0), roughness=0.85)
+m_foliage_light = make_mat("Foliage_Sage", (0.10, 0.28, 0.09, 1.0), roughness=0.82)
+m_led = make_mat("LED_WarmCove", (1.0, 0.86, 0.56, 1.0), roughness=0.2, emission=(1.0, 0.82, 0.48, 1.0), emission_strength=3.6)
+m_linen = make_mat("Fabric_Taupe", (0.44, 0.36, 0.29, 1.0), roughness=0.88)
+m_stone_light = make_mat("Terracotta_Stone", (0.46, 0.22, 0.13, 1.0), roughness=0.68)
 
 
 def box(name, loc, size, mat):

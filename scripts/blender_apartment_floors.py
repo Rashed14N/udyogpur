@@ -35,22 +35,23 @@ def make_mat(name, rgba, roughness=0.65, metallic=0.0, alpha=1.0, emission=None,
     return mat
 
 
-m_wall = make_mat("Wall_Stucco", (0.89, 0.86, 0.81, 1.0), roughness=0.82)
-m_part = make_mat("Wall_Interior", (0.93, 0.91, 0.88, 1.0), roughness=0.86)
-m_floor = make_mat("Floor_Oak", (0.58, 0.41, 0.25, 1.0), roughness=0.62)
-m_tile = make_mat("Floor_Tile", (0.78, 0.77, 0.74, 1.0), roughness=0.35)
-m_bath = make_mat("Floor_Bath", (0.64, 0.72, 0.74, 1.0), roughness=0.25)
-m_charcoal = make_mat("Charcoal", (0.05, 0.06, 0.07, 1.0), roughness=0.4, metallic=0.4)
-m_walnut = make_mat("Walnut", (0.30, 0.17, 0.08, 1.0), roughness=0.58)
-m_teal = make_mat("Accent_Teal", (0.06, 0.42, 0.40, 1.0), roughness=0.5)
-m_slate = make_mat("Sofa_Slate", (0.20, 0.24, 0.30, 1.0), roughness=0.85)
-m_linen = make_mat("Fabric_Linen", (0.88, 0.85, 0.80, 1.0), roughness=0.92)
-m_rug = make_mat("Rug_Sand", (0.76, 0.70, 0.62, 1.0), roughness=0.96)
-m_gold = make_mat("Gold_Brass", (0.85, 0.56, 0.14, 1.0), roughness=0.28, metallic=0.75)
-m_glass = make_mat("Glass", (0.25, 0.46, 0.56, 1.0), roughness=0.08, alpha=0.38)
-m_steel = make_mat("Steel", (0.65, 0.68, 0.72, 1.0), roughness=0.25, metallic=0.85)
-m_leaf = make_mat("Foliage", (0.09, 0.26, 0.10, 1.0), roughness=0.82)
-m_led = make_mat("LED_Warm", (1.0, 0.88, 0.62, 1.0), emission=(1.0, 0.86, 0.54, 1.0), strength=3.0)
+# Rich Warm Dark-Luxury Interior Palette (no mostly-white walls!)
+m_wall = make_mat("Wall_TaupeSlate", (0.28, 0.26, 0.25, 1.0), roughness=0.78)
+m_part = make_mat("Wall_WarmGreige", (0.36, 0.32, 0.28, 1.0), roughness=0.82)
+m_floor = make_mat("Floor_EspressoOak", (0.26, 0.16, 0.09, 1.0), roughness=0.56)
+m_tile = make_mat("Floor_WarmStone", (0.34, 0.32, 0.30, 1.0), roughness=0.38)
+m_bath = make_mat("Floor_BathTeal", (0.16, 0.28, 0.30, 1.0), roughness=0.25)
+m_charcoal = make_mat("Charcoal", (0.04, 0.045, 0.055, 1.0), roughness=0.36, metallic=0.45)
+m_walnut = make_mat("Walnut", (0.32, 0.16, 0.07, 1.0), roughness=0.52)
+m_teal = make_mat("Accent_Teal", (0.06, 0.42, 0.40, 1.0), roughness=0.48)
+m_slate = make_mat("Sofa_Slate", (0.14, 0.20, 0.28, 1.0), roughness=0.82)
+m_linen = make_mat("Fabric_WarmSand", (0.58, 0.50, 0.42, 1.0), roughness=0.9)
+m_rug = make_mat("Rug_Terracotta", (0.48, 0.25, 0.16, 1.0), roughness=0.94)
+m_gold = make_mat("Champagne_Brass", (0.76, 0.52, 0.16, 1.0), roughness=0.26, metallic=0.8)
+m_glass = make_mat("Glass", (0.22, 0.44, 0.54, 1.0), roughness=0.06, alpha=0.36)
+m_steel = make_mat("Steel", (0.55, 0.58, 0.62, 1.0), roughness=0.24, metallic=0.85)
+m_leaf = make_mat("Foliage", (0.08, 0.26, 0.09, 1.0), roughness=0.82)
+m_led = make_mat("LED_Warm", (1.0, 0.86, 0.56, 1.0), emission=(1.0, 0.82, 0.48, 1.0), strength=3.2)
 
 
 def box(name, loc, size, mat):
@@ -101,6 +102,39 @@ def bathroom(name, x, y, z):
     box(f"{name}_van", (x - 0.85, y + 1.1, z + 0.44), (1.0, 0.6, 0.84), m_tile)
     box(f"{name}_mir", (x - 0.85, y + 1.42, z + 1.38), (0.9, 0.06, 0.85), m_glass)
     box(f"{name}_wc", (x + 0.85, y + 1.0, z + 0.28), (0.55, 0.75, 0.52), m_linen)
+
+
+def smooth_stair_flight(name, x, y0, z0, z1, width=1.8, run=5.4, steps=18):
+    """Smooth architectural floating staircase with beveled walnut treads, sloped steel stringer, glass balustrade, and brass handrail."""
+    import math
+    rise = z1 - z0
+    dy = run / steps
+    dz = rise / steps
+    slope_len = math.hypot(run, rise)
+    pitch = math.atan2(rise, run)
+
+    # Smooth continuous angled steel spine stringer
+    s = box(f"{name}_stringer", (x, y0 + run / 2, z0 + rise / 2 - 0.12), (0.32, slope_len, 0.24), m_charcoal)
+    s.rotation_euler = (pitch, 0, 0)
+
+    # Evenly spaced floating walnut treads + subtle warm LED strip underneath
+    for i in range(steps):
+        ty = y0 + (i + 0.5) * dy
+        tz = z0 + (i + 1) * dz
+        t = box(f"{name}_tread_{i}", (x, ty, tz), (width, dy * 1.12, 0.08), m_walnut)
+        bpy.ops.object.modifier_add(type="BEVEL")
+        t.modifiers["Bevel"].width = 0.015
+        t.modifiers["Bevel"].segments = 2
+        if i % 3 == 0:
+            box(f"{name}_led_{i}", (x, ty + dy * 0.45, tz - 0.05), (width - 0.2, 0.04, 0.03), m_led)
+
+    # Smooth sloped glass balustrades & champagne brass handrails on both sides
+    for sx in (-1, 1):
+        gx = x + sx * (width / 2 - 0.04)
+        g = box(f"{name}_glass_{sx}", (gx, y0 + run / 2, z0 + rise / 2 + 0.52), (0.04, slope_len, 0.92), m_glass)
+        g.rotation_euler = (pitch, 0, 0)
+        r = box(f"{name}_rail_{sx}", (gx, y0 + run / 2, z0 + rise / 2 + 1.00), (0.08, slope_len + 0.1, 0.07), m_gold)
+        r.rotation_euler = (pitch, 0, 0)
 
 
 def floor_shell(name, z, w=20.0, d=13.0, h=2.55):
@@ -207,6 +241,11 @@ for i in range(13):
 box("F3_led", (0, -5.2, z3 + 2.74), (12.0, 0.08, 0.06), m_led)
 plant("F3_p1", -8.6, -4.8, z3 + 0.12, 1.1)
 plant("F3_p2", 8.6, -4.8, z3 + 0.12, 1.1)
+
+# Smooth floating architectural staircases connecting all 4 floors!
+smooth_stair_flight("Stair_GF_F1", 11.4, -2.6, z0 + 0.12, z1 + 0.12, width=1.9, run=5.6, steps=20)
+smooth_stair_flight("Stair_F1_F2", 11.4, -2.6, z1 + 0.12, z2 + 0.12, width=1.9, run=5.6, steps=20)
+smooth_stair_flight("Stair_F2_F3", 11.4, -2.6, z2 + 0.12, z3 + 0.12, width=1.9, run=5.6, steps=20)
 
 # Export Draco-compressed GLB
 out_dir = os.path.join(os.getcwd(), "public", "models")
