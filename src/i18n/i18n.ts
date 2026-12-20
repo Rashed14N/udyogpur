@@ -439,13 +439,8 @@ const STORAGE_KEY = 'virtual-city-lang';
 const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
 
 function initialLang(): Lang {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === 'en' || saved === 'bn') return saved;
-  } catch {
-    /* ignore */
-  }
-  return navigator.language?.toLowerCase().startsWith('bn') ? 'bn' : 'en';
+  // English-only UI
+  return 'en';
 }
 
 let current: Lang = initialLang();

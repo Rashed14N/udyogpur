@@ -8,7 +8,6 @@ import { DISTRICTS, PLOTS, districtById, plotById, type DistrictId, type Plot } 
 import { agreementBodyHtml, agreementPage, bnDigits, spaceText, type AgreementSnapshot } from '../economy/agreement';
 import { CATALOG, COIN, LIMITS, MAX_QTY, PRICES, SECTORS, SERVICE_DAYS, SERVICE_SLOTS, TERMS, bookingCost, itemById, rentFor, spaceFloor, spacesOf, type ItemKind, type Space } from '../economy/catalog';
 import { FAMILIES, BUILDING_TYPES, pickerState, typeById, typeForPlot, type FamilyId } from '../economy/buildingTypes';
-import { OFFICE_CATEGORIES, officePresetById, officePresetsForCategory } from '../economy/officePresets';
 import { firstFree, isFree, type Occupancy } from '../economy/occupancy';
 import { statementPage, type StatementFilter, type StatementPage } from '../economy/statement';
 import { addDays, addMonths, dhakaToday } from '../economy/time';
@@ -70,9 +69,7 @@ export class CentrePanel {
   /** The picker: the family tab shown and the type selected. */
   private pickFamily: FamilyId = 'glass';
   private pickType = '';
-  /** Office preset browser (28 categories × 5 presets = 140) inside design-rooms. */
-  private officeCatId = 'saas';
-  private selectedOfficePreset = '';
+  private logoDataUrl = '';
   /** The tenant building a `lift` view belongs to (null: the civic building's own lift). */
   private liftPlot: string | null = null;
   /** Called with a floor of a tenant building (and whether to go to the stair foot). */
@@ -214,8 +211,11 @@ export class CentrePanel {
     else if (name === 'months') this.months = Number(el.value);
     else if (name === 'service') this.serviceId = el.value;
     else if (name === 'day') this.serviceDay = el.value;
-    else if (name === 'officeCat') this.officeCatId = el.value;
-    else return;
+    else if (name === 'logoUpload' && el instanceof HTMLInputElement && el.files?.[0]) {
+      void this.handleLogoUpload(el.files[0]);
+      el.value = '';
+      return;
+    } else return;
     this.message = null;
     this.render();
   }
@@ -251,34 +251,17 @@ export class CentrePanel {
         this.pickFamily = arg as FamilyId;
         this.render();
         break;
+      case 'clear-logo':
+        this.logoDataUrl = '';
+        try { localStorage.removeItem('udyogpur.brandLogo'); } catch { /* ignore */ }
+        this.onToast('Brand logo removed.');
+        this.render();
+        break;
       case 'pick':
         this.pickType = arg;
         this.message = null;
         this.render();
         break;
-      case 'office-preset': {
-        const preset = officePresetById(arg);
-        if (!preset) break;
-        this.selectedOfficePreset = preset.id;
-        this.officeCatId = preset.catId;
-        try {
-          const key = `udyogpur.officePreset.${this.me?.startup?.id ?? 'default'}`;
-          localStorage.setItem(key, preset.id);
-        } catch { /* ignore storage errors */ }
-        const fullName = `${pick(preset.catEn, preset.catBn)} — ${pick(preset.en, preset.bn)}`;
-        if (this.me?.startup && this.backend.saveOfficeLayout && this.backend.kind !== 'offline') {
-          try {
-            await this.backend.saveOfficeLayout(preset.id, preset.floor, preset.wall, true);
-            await this.onChanged().catch(() => {});
-          } catch {
-            // Keep localStorage copy cleanly if DB function is not yet deployed
-          }
-        }
-        this.onToast(t('op.applied', { name: fullName }));
-        this.message = { text: t('op.applied', { name: fullName }), tone: 'ok' };
-        this.render();
-        break;
-      }
       case 'build': {
         const plotId = this.me?.booking?.plotId;
         const ty = typeById(arg);
@@ -381,7 +364,7 @@ export class CentrePanel {
     if (form.dataset.form === 'register') {
       const nameEn = val('nameEn');
       await this.run(async () => {
-        await this.backend.registerStartup({ nameEn, nameBn: val('nameBn'), founder: val('founder'), sector: val('sector'), colour: val('colour'), monogram: val('monogram') || nameEn.slice(0, 1) });
+        await this.backend.registerStartup({ nameEn, nameBn: '', founder: val('founder'), sector: val('sector'), colour: val('colour'), monogram: val('monogram') || nameEn.slice(0, 1) });
         this.onTrack('register', { sector: val('sector') });
         return t('cc.registered', { name: nameEn, n: coinText(PRICES.WELCOME) });
       });
@@ -444,17 +427,22 @@ export class CentrePanel {
       head(t('cc.register'), t('cc.registerSub'));
       if (me?.startup) {
         const s = me.startup;
-        parts.push(`<div class="cc-startup"><span class="cc-mono" style="background:${esc(s.colour)}">${esc(s.monogram)}</span><div><b>${esc(s.nameEn)}</b>${s.nameBn ? ` · ${esc(s.nameBn)}` : ''}<div class="muted">${esc(t('cc.founder'))}: ${esc(s.founder)} · ${esc(pick(SECTORS.find((x) => x.id === s.sector)?.en ?? s.sector, SECTORS.find((x) => x.id === s.sector)?.bn))}</div></div></div>`);
+        const logo = this.getLogo();
+        const badge = logo
+          ? `<img src="${logo}" alt="Logo" class="cc-mono" style="object-fit:contain;background:#fff;padding:2px" />`
+          : `<span class="cc-mono" style="background:${esc(s.colour)}">${esc(s.monogram)}</span>`;
+        parts.push(`<div class="cc-startup">${badge}<div><b>${esc(s.nameEn)}</b><div class="muted">${esc(t('cc.founder'))}: ${esc(s.founder)} · ${esc(SECTORS.find((x) => x.id === s.sector)?.en ?? s.sector)}</div></div></div>`);
+        parts.push(this.logoUploadHtml());
         parts.push(`<p>${esc(t('cc.balance'))}: <b>${coinText(me.balance)}</b></p>`);
         parts.push(`<p class="muted">${esc(me.booking ? t('cc.hasSpace', { plot: me.booking.plotId, space: this.spaceName(me.booking.plotId, me.booking.space) }) : t('cc.nextBook'))}</p>`);
       } else {
         parts.push(`<form data-form="register" class="cc-form">
-          <label>${esc(t('cc.nameEn'))}<input name="nameEn" required maxlength="${LIMITS.NAME}" autocomplete="off" /></label>
-          <label>${esc(t('cc.nameBn'))}<input name="nameBn" maxlength="${LIMITS.NAME}" autocomplete="off" /></label>
+          <label>Startup name<input name="nameEn" required maxlength="${LIMITS.NAME}" autocomplete="off" /></label>
           <label>${esc(t('cc.founderName'))}<input name="founder" required maxlength="${LIMITS.FOUNDER}" autocomplete="name" /></label>
-          <label>${esc(t('cc.sector'))}<select name="sector">${SECTORS.map((s) => `<option value="${s.id}">${esc(pick(s.en, s.bn))}</option>`).join('')}</select></label>
+          <label>${esc(t('cc.sector'))}<select name="sector">${SECTORS.map((s) => `<option value="${s.id}">${esc(s.en)}</option>`).join('')}</select></label>
           <div class="cc-row"><label>${esc(t('cc.colour'))}<input type="color" name="colour" value="#3f8fd8" /></label>
           <label>${esc(t('cc.monogram'))}<input name="monogram" maxlength="${LIMITS.MONOGRAM}" placeholder="A" /></label></div>
+          ${this.logoUploadHtml()}
           <p class="muted small">${esc(t('cc.browserNote'))}</p>
           <button class="primary" type="submit">${esc(t('cc.registerBtn', { n: coinText(PRICES.WELCOME) }))}</button>
         </form>`);
@@ -654,37 +642,52 @@ export class CentrePanel {
     </form>`);
   }
 
-  /** Render the 28 B-type office categories × 5 presets (140 layouts) inside Admin Hall. */
+  /** Replaced by City Life Phone → Jobs & Town Hall. */
   private renderOfficePresets(parts: string[]): void {
-    if (!this.selectedOfficePreset && this.me?.startup) {
-      const savedDb = this.occ.state?.officeLayouts?.find((o) => o.startupId === this.me?.startup?.id);
-      if (savedDb) this.selectedOfficePreset = savedDb.presetId;
+    parts.push(`<p class="cc-note">Office presets have been replaced by <b>City Life</b>. Press <b>P</b> to open your Phone for Bank, Profile, and Jobs.</p>`);
+    parts.push(this.logoUploadHtml());
+  }
+
+  private getLogo(): string {
+    if (!this.logoDataUrl) {
+      try { this.logoDataUrl = localStorage.getItem('udyogpur.brandLogo') || ''; } catch { /* ignore */ }
     }
-    if (!this.selectedOfficePreset) {
-      try {
-        const key = `udyogpur.officePreset.${this.me?.startup?.id ?? 'default'}`;
-        this.selectedOfficePreset = localStorage.getItem(key) || '';
-      } catch { /* ignore */ }
-    }
-    if (this.me?.booking) {
-      parts.push(`<p class="muted">${esc(t('cc.hasSpace', { plot: this.me.booking.plotId, space: this.spaceName(this.me.booking.plotId, this.me.booking.space) }))}</p>`);
-    }
-    const current = this.selectedOfficePreset ? officePresetById(this.selectedOfficePreset) : undefined;
-    if (current) {
-      const fullName = `${pick(current.catEn, current.catBn)} — ${pick(current.en, current.bn)}`;
-      parts.push(`<p class="cc-note">${esc(t('op.current', { name: fullName }))}</p>`);
-    }
-    parts.push(`<div class="cc-row"><label>${esc(t('op.category'))}<select name="officeCat">${OFFICE_CATEGORIES.map((c) => `<option value="${c.id}" ${c.id === this.officeCatId ? 'selected' : ''}>${esc(pick(c.en, c.bn))}</option>`).join('')}</select></label></div>`);
-    parts.push('<div class="cc-items">');
-    for (const p of officePresetsForCategory(this.officeCatId)) {
-      const active = p.id === this.selectedOfficePreset;
-      const floorText = t(p.floor === 'tile' ? 'op.floor.tile' : 'op.floor.wood');
-      parts.push(`<button class="cc-item cc-type ${active ? 'on' : ''}" data-act="office-preset" data-arg="${p.id}"><b><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${esc(p.accent)};margin-right:6px;vertical-align:middle"></span>${esc(pick(p.en, p.bn))} (${esc(p.badge)})</b><span class="muted">${esc(floorText)} · ${esc(t('op.stands', { n: n(p.stands) }))}</span><span class="muted">${esc(t('op.divided'))}</span><span class="cc-price">${esc(active ? t('op.selected') : t('op.apply'))}</span></button>`);
-    }
-    parts.push('</div>');
-    const studioHref = current ? `./office-studio.html?preset=${encodeURIComponent(current.id)}` : './office-studio.html';
-    parts.push(`<p class="muted small">${esc(t('op.studioNote'))}</p>`);
-    parts.push(`<div class="cc-row"><a class="primary" href="${studioHref}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block;padding:8px 14px;border-radius:8px">${esc(t('op.openStudio'))}</a>${this.me?.booking ? '' : `<button class="secondary" data-act="view" data-arg="booking">${esc(t('admin.toBooking'))}</button>`}</div>`);
+    return this.logoDataUrl;
+  }
+
+  private logoUploadHtml(): string {
+    const logo = this.getLogo();
+    return `<div class="cc-row" style="align-items:center;gap:10px;padding:8px 10px;border:1px dashed rgba(255,255,255,0.22);border-radius:8px">
+      ${logo ? `<img src="${logo}" alt="Brand logo" style="width:40px;height:40px;object-fit:contain;border-radius:6px;background:#fff;padding:2px;flex-shrink:0" />` : ''}
+      <label style="flex:1;margin:0;font-size:12px">Brand logo (optional, max 256 px)<input type="file" name="logoUpload" accept="image/*" style="margin-top:4px;font-size:12px" /></label>
+      ${logo ? `<button type="button" class="ghost" data-act="clear-logo">Remove</button>` : ''}
+    </div>`;
+  }
+
+  private handleLogoUpload(file: File): Promise<void> {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, 256 / Math.max(img.width, img.height));
+          const c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(img.width * scale));
+          c.height = Math.max(1, Math.round(img.height * scale));
+          c.getContext('2d')?.drawImage(img, 0, 0, c.width, c.height);
+          const dataUrl = c.toDataURL('image/png');
+          this.logoDataUrl = dataUrl;
+          try { localStorage.setItem('udyogpur.brandLogo', dataUrl); } catch { /* ignore */ }
+          this.onToast('Brand logo uploaded! It will appear on your 3D office sign.');
+          this.render();
+          resolve();
+        };
+        img.onerror = () => { this.onToast('Could not read logo image.'); resolve(); };
+        img.src = String(reader.result);
+      };
+      reader.onerror = () => { this.onToast('Could not read logo image.'); resolve(); };
+      reader.readAsDataURL(file);
+    });
   }
 
   /** The "Choose your building" counter, drawn from pickerState. */
