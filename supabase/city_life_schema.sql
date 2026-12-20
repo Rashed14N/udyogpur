@@ -103,7 +103,7 @@ begin
   exception when unique_violation then
     raise exception 'name_taken';
   end;
-  insert into life_wallets (user_id, cash, bank) values (uid, 200, 300)
+  insert into life_wallets (user_id, cash, bank) values (uid, 200, 100000)
   on conflict (user_id) do nothing;
   insert into life_ledger (user_id, bucket, amount, balance_after, kind, ref)
   values (uid, 'cash', 200, 200, 'start', 'welcome'),

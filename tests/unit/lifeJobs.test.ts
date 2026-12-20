@@ -52,7 +52,7 @@ describe('LocalLifeBackend jobs & shifts', () => {
     expect(shift.xpGain).toBe(25);
 
     st = await db.state();
-    expect(st.bank).toBe(300 + 120);
+    expect(st.bank).toBe(100000 + 120);
     expect(st.energy).toBe(ENERGY_MAX - 15);
     expect(st.xp).toBe(25);
 

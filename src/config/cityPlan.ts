@@ -764,7 +764,12 @@ function assignStores(): void {
 assignStores();
 
 /** Who is on a plot, for labels and colours: a shop from STORES, or the startups renting it. */
+/** Buildings that are not a STORES entry or a startup (the apartment buildings): plot id -> label. Filled by main.ts. */
+export const PLOT_LABELS = new Map<string, { name: string; colour: string }>();
+
 export function occupantOf(p: Plot): { name: string; colour: string; freeFloor: boolean } | null {
+  const lab = PLOT_LABELS.get(p.id);
+  if (lab) return { ...lab, freeFloor: false };
   if (p.storeId) {
     const s = STORES.find((x) => x.id === p.storeId);
     if (s) return { name: s.brandName, colour: s.accentColor, freeFloor: false };

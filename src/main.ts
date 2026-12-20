@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { STREET, UPPER_FLOOR_Y } from './config/dimensions';
-import { JUNCTIONS, PLOTS, districtAt, onPavement, plotArrival, roadAt, plotAt, plotById, type DistrictId, type Plot } from './config/cityPlan';
+import { JUNCTIONS, PLOTS, PLOT_LABELS, districtAt, onPavement, plotArrival, roadAt, plotAt, plotById, type DistrictId, type Plot } from './config/cityPlan';
 import { DISPLAY_SLOTS, STORES } from './config/storesConfig';
 import { PLAYER_LOOKS, playerLook } from './config/people';
 import { PARK, SEATS, inPark } from './config/park';
@@ -540,6 +540,7 @@ async function boot(): Promise<void> {
   for (const ab of APT_BUILDINGS) {
     const plot = plotById(ab.plotId)!;
     plot.status = 'occupied';
+    PLOT_LABELS.set(plot.id, { name: ab.name, colour: '#10b981' });
     plot.storeId = `apt-${ab.id}`; // keeps City Center bookings and the Build-here sign off this plot
     streamer.setTenant(plot, apartmentStore(ab), undefined, (s, c) => new ApartmentBuilding(c.scene, c.physics, c.mats, s.store, ab.id, s.origin, s.rotY, c.onInspect));
   }
@@ -601,7 +602,7 @@ async function boot(): Promise<void> {
   }
   loginModal.onDone = () => {
     void startPresenceIfReady();
-    hud.showToast('Welcome to City Life! You started with 200 UC cash + 300 UC bank.');
+    hud.showToast('Welcome to City Life! You started with 200 UC cash + 100,000 UC in the bank.');
     void phone.openApp('home');
   };
   document.getElementById('phone-btn')?.addEventListener('click', () => {

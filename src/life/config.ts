@@ -6,7 +6,7 @@ export const LIFE_CONFIG = {
   /** Starting pocket cash (can be stolen or dropped on leave). */
   START_CASH: 200,
   /** Starting bank balance (safe, persists across sessions). */
-  START_BANK: 300,
+  START_BANK: 100000,
   /** Maximum cash a player may carry in their pocket. */
   POCKET_CASH_CAP: 5000,
   /** Maximum single bank transfer to another player. */

@@ -72,22 +72,22 @@ describe('LocalLifeBackend parity', () => {
     await db.createProfile('Rashed Dev', DEFAULT_AVATAR, true);
     let st = await db.state();
     expect(st.cash).toBe(200);
-    expect(st.bank).toBe(300);
+    expect(st.bank).toBe(100000);
     expect(st.profile?.displayName).toBe('Rashed Dev');
 
     await db.deposit(100);
     st = await db.state();
     expect(st.cash).toBe(100);
-    expect(st.bank).toBe(400);
+    expect(st.bank).toBe(100100);
 
     await db.withdraw(50);
     st = await db.state();
     expect(st.cash).toBe(150);
-    expect(st.bank).toBe(350);
+    expect(st.bank).toBe(100050);
 
     await db.transfer('Karim Uddin', 150);
     st = await db.state();
-    expect(st.bank).toBe(200);
+    expect(st.bank).toBe(99900);
 
     await db.setAppearance({ ...DEFAULT_AVATAR, shirt: '#dc2626', build: 'broad' });
     st = await db.state();
