@@ -224,6 +224,58 @@ export class SupabaseLifeBackend implements LifeBackend {
     return Number(data ?? ENERGY_MAX);
   }
 
+  async buyWardrobeItem(itemId: string): Promise<void> {
+    const { error } = await this.db.rpc('life_buy_wardrobe_item', { p_item_id: itemId });
+    if (error) fail(error);
+    this.listeners.forEach((cb) => cb());
+  }
+
+  async rentApartment(unitId: string): Promise<void> {
+    const { error } = await this.db.rpc('life_rent_apartment', { p_unit_id: unitId });
+    if (error) fail(error);
+    this.listeners.forEach((cb) => cb());
+  }
+
+  async endLease(): Promise<void> {
+    const { error } = await this.db.rpc('life_end_lease');
+    if (error) fail(error);
+    this.listeners.forEach((cb) => cb());
+  }
+
+  async fileComplaint(kind: 'pickpocket' | 'stolen_car', location: string, details: string): Promise<string> {
+    const { data, error } = await this.db.rpc('life_file_complaint', { p_kind: kind, p_location: location, p_details: details });
+    if (error) fail(error);
+    return str(data);
+  }
+
+  async claimCase(caseId: string): Promise<void> {
+    const { error } = await this.db.rpc('life_claim_case', { p_case_id: caseId });
+    if (error) fail(error);
+  }
+
+  async closeCase(caseId: string): Promise<void> {
+    const { error } = await this.db.rpc('life_close_case', { p_case_id: caseId });
+    if (error) fail(error);
+  }
+
+  async postGig(title: string, category: string, price: number): Promise<string> {
+    const { data, error } = await this.db.rpc('life_post_gig', { p_title: title, p_category: category, p_price: Math.floor(price) });
+    if (error) fail(error);
+    this.listeners.forEach((cb) => cb());
+    return str(data);
+  }
+
+  async takeGig(gigId: string): Promise<void> {
+    const { error } = await this.db.rpc('life_take_gig', { p_gig_id: gigId });
+    if (error) fail(error);
+  }
+
+  async releaseGigEscrow(gigId: string): Promise<void> {
+    const { error } = await this.db.rpc('life_release_gig_escrow', { p_gig_id: gigId });
+    if (error) fail(error);
+    this.listeners.forEach((cb) => cb());
+  }
+
   subscribe(cb: () => void): () => void {
     this.listeners.add(cb);
     return () => this.listeners.delete(cb);
