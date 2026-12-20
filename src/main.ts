@@ -30,6 +30,8 @@ import { Hud, hideLoading, loadSettings, setLoading, type Settings } from './ui/
 import { CartPanel } from './ui/cartPanel';
 import { GaragePanel } from './ui/garage';
 import { createLifeBackend } from './net/supabaseLifeBackend';
+import { createPresenceTransport } from './net/presence';
+import { RemotePlayers } from './world/remotePlayers';
 import { PhoneUI } from './ui/phone';
 import { LoginModal } from './ui/loginModal';
 import { Driving } from './vehicle/driving';
@@ -422,13 +424,38 @@ async function boot(): Promise<void> {
   // ------------------------------------------------------------ bag ---
   const cart = new Cart();
   const lifeBackend = createLifeBackend();
-  const phone = new PhoneUI(lifeBackend);
+  const presence = createPresenceTransport();
+  const remotePlayers = new RemotePlayers(gfx.scene);
+  let presenceStarted = false;
+  let lastSeenChatId = '';
+  const startPresenceIfReady = async () => {
+    try {
+      const ls = await lifeBackend.state();
+      if (!ls.profile || presenceStarted) return;
+      presenceStarted = true;
+      const p = ls.profile;
+      const f = player.feet;
+      presence.start({ userId: p.userId, displayName: p.displayName, skin: p.skin, hair: p.hair, shirt: p.shirt, build: p.build, x: f.x, y: f.y, z: f.z, yaw: player.yaw, updatedAt: Date.now() });
+      remotePlayers.sync(presence.getPlayers());
+    } catch { /* ignore */ }
+  };
+  presence.onUpdate(() => {
+    remotePlayers.sync(presence.getPlayers());
+    const latest = presence.getMessages()[0];
+    if (latest && latest.id !== lastSeenChatId) {
+      lastSeenChatId = latest.id;
+      if (!phone.isOpen) hud.showToast(`${latest.fromName}: ${latest.text.slice(0, 64)}`);
+    }
+  });
+  lifeBackend.subscribe(() => void startPresenceIfReady());
+  const phone = new PhoneUI(lifeBackend, presence);
   const loginModal = new LoginModal(lifeBackend);
   phone.onOpenMap = () => openMap('hud');
   phone.onOpenGarage = () => openGarage('hud');
   phone.onOpenLogin = () => void loginModal.open();
   phone.onToast = (msg) => hud.showToast(msg);
   loginModal.onDone = () => {
+    void startPresenceIfReady();
     hud.showToast('Welcome to City Life! You started with 200 UC cash + 300 UC bank.');
     void phone.openApp('home');
   };
@@ -1168,6 +1195,8 @@ async function boot(): Promise<void> {
     sound.updateListener(gfx.camera);
     updateMarker(dt, elapsed);
     const feetNow = player.feet;
+    if (presenceStarted) presence.updatePosition(feetNow.x, feetNow.y, feetNow.z, player.yaw);
+    remotePlayers.update(dt, gfx.camera.position);
     crowd.update(dt, {
       x: feetNow.x,
       y: feetNow.y,

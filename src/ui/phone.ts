@@ -146,10 +146,12 @@ export class PhoneUI {
     this.presence.onUpdate(() => {
       if (this.openFlag && this.app === 'chat') this.render();
     });
-    this.presence.start({
-      userId: 'guest-local', displayName: 'Guest', skin: SKIN_TONES[2], hair: HAIR_COLORS[0], shirt: SHIRT_COLORS[0], build: 'regular',
-      x: 0, y: 0, z: 0, yaw: 0, updatedAt: Date.now(),
-    });
+    if (!presence) {
+      this.presence.start({
+        userId: 'guest-local', displayName: 'Guest', skin: SKIN_TONES[2], hair: HAIR_COLORS[0], shirt: SHIRT_COLORS[0], build: 'regular',
+        x: 0, y: 0, z: 0, yaw: 0, updatedAt: Date.now(),
+      });
+    }
   }
 
   get isOpen(): boolean {
