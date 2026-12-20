@@ -440,5 +440,25 @@ describe('LocalBackend (the same rules as the database)', () => {
       t += 40 * 86400000;
       expect((await b.publicState()).plans).toEqual([]);
     });
+    it('a floor tenant leaving, or expiring, clears only that floor while the other tenant stays', async () => {
+      const { a, b } = await city();
+      await book(a, 'N-03', 'floor:0', 'Asha Rahman');
+      await b.bookSpace({ plotId: 'N-03', space: 'floor:1', months: 6, signedName: 'Bilal Khan' });
+      await a.saveFloorPlan('N-03', 0, three);
+      await b.saveFloorPlan('N-03', 1, three);
+      await a.endBooking();
+      const plans = (await b.publicState()).plans;
+      expect(plans.map((p) => p.floor)).toEqual([1]);
+      const c = a.asUser('c');
+      await c.registerStartup(reg('Gamma', 'Gita Das'));
+      await c.bookSpace({ plotId: 'N-03', space: 'floor:0', months: 1, signedName: 'Gita Das' });
+      expect((await c.publicState()).plans.map((p) => p.floor)).toEqual([1]);
+      // expiry: floor 0 lapses after a month, floor 1 (6 months) stays
+      await c.saveFloorPlan('N-03', 0, three);
+      let t = Date.now();
+      c.setClock(() => t);
+      t += 40 * 86400000;
+      expect((await b.publicState()).plans.map((p) => p.floor)).toEqual([1]);
+    });
   });
 });

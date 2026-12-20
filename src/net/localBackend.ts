@@ -69,7 +69,8 @@ class World {
   /** A plot with nobody on it goes back to the default type. */
   clearEmptyDesigns(): void {
     for (const id of [...this.designs.keys()]) if (!this.bookings.some((b) => b.active && b.plotId === id)) this.designs.delete(id);
-    for (const [key, p] of [...this.plans]) if (!this.bookings.some((b) => b.active && b.plotId === p.plotId)) this.plans.delete(key);
+    // A plan survives only while an active booking still covers its floor (`whole` covers every floor).
+    for (const [key, p] of [...this.plans]) if (!this.bookings.some((b) => b.active && b.plotId === p.plotId && (b.space === 'whole' || spaceFloor(b.space) === p.floor))) this.plans.delete(key);
   }
 
   /** Ends bookings whose last day has passed and returns their deposits (once). */
