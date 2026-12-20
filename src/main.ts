@@ -32,6 +32,7 @@ import { GaragePanel } from './ui/garage';
 import { createLifeBackend } from './net/supabaseLifeBackend';
 import { createPresenceTransport } from './net/presence';
 import { RemotePlayers } from './world/remotePlayers';
+import { LandmarkMarkers } from './world/landmarkSigns';
 import { PhoneUI } from './ui/phone';
 import { LoginModal } from './ui/loginModal';
 import { Driving } from './vehicle/driving';
@@ -426,6 +427,7 @@ async function boot(): Promise<void> {
   const lifeBackend = createLifeBackend();
   const presence = createPresenceTransport();
   const remotePlayers = new RemotePlayers(gfx.scene);
+  const landmarks = new LandmarkMarkers(gfx.scene, curb);
   let presenceStarted = false;
   let lastSeenChatId = '';
   const startPresenceIfReady = async () => {
@@ -460,6 +462,7 @@ async function boot(): Promise<void> {
   phone.getPlayerPos = () => ({ x: player.feet.x, z: player.feet.z });
   phone.onSetGps = (tx, tz, plotId, label) => {
     gpsTarget = { x: tx, z: tz, plotId, label };
+    landmarks.setGpsTarget(tx, tz);
     gpsEl.style.display = 'block';
     hud.showToast(`GPS set: Plot ${plotId} · ${label} — drive your car or call Auto!`);
   };
@@ -1210,11 +1213,13 @@ async function boot(): Promise<void> {
       if (dist <= 14) {
         hud.showToast(`Arrived at Plot ${gpsTarget.plotId} · ${gpsTarget.label}!`);
         gpsTarget = null;
+        landmarks.clearGpsTarget();
         gpsEl.style.display = 'none';
       } else {
         gpsEl.textContent = `GPS · Plot ${gpsTarget.plotId} · ${gpsTarget.label} — ${dist} m`;
       }
     }
+    landmarks.update(elapsed);
     if (presenceStarted) presence.updatePosition(feetNow.x, feetNow.y, feetNow.z, player.yaw);
     remotePlayers.update(dt, gfx.camera.position);
     crowd.update(dt, {
