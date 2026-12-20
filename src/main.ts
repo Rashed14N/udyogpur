@@ -540,6 +540,7 @@ async function boot(): Promise<void> {
   for (const ab of APT_BUILDINGS) {
     const plot = plotById(ab.plotId)!;
     plot.status = 'occupied';
+    plot.storeId = `apt-${ab.id}`; // keeps City Center bookings and the Build-here sign off this plot
     streamer.setTenant(plot, apartmentStore(ab), undefined, (s, c) => new ApartmentBuilding(c.scene, c.physics, c.mats, s.store, ab.id, s.origin, s.rotY, c.onInspect));
   }
   layout.refreshPlots();
