@@ -11,7 +11,7 @@ import { planFee, validatePlan, type FloorPlan, type PlanIssue, type RoomSpec } 
 import { packFloor, usableArea } from '../economy/roomPacker';
 import { statementPage, type StatementFilter, type StatementPage } from '../economy/statement';
 import { addDays, addMonths, dhakaToday } from '../economy/time';
-import { BackendError, sameName, type Backend, type Booking, type LedgerEntry, type MyState, type Order, type PublicState, type RegisterInput, type ServiceBooking, type Startup } from './types';
+import { BackendError, sameName, type Backend, type Booking, type LedgerEntry, type MyState, type OfficeLayout, type Order, type PublicState, type RegisterInput, type ServiceBooking, type Startup } from './types';
 
 /** Plots held by the brands in STORES: never bookable. */
 export const reservedPlotIds = (): string[] => PLOTS.filter((p) => p.storeId && STORES.some((s) => s.id === p.storeId)).map((p) => p.id);
@@ -40,6 +40,8 @@ class World {
   designs = new Map<string, string>();
   /** `${plotId}#${floor}` → that floor's rooms. */
   plans = new Map<string, FloorPlan>();
+  /** startupId → chosen Office Studio preset. */
+  officeLayouts = new Map<string, OfficeLayout>();
   seq = 0;
   ids = 0;
   readonly reserved = new Set(reservedPlotIds());
@@ -165,6 +167,7 @@ export class LocalBackend implements Backend {
       services: [...this.world.services],
       designs: [...this.world.designs].map(([plotId, typeId]) => ({ plotId, typeId })),
       plans: [...this.world.plans.values()].map((p) => ({ plotId: p.plotId, floor: p.floor, rooms: p.rooms.map((r) => ({ ...r })) })),
+      officeLayouts: [...this.world.officeLayouts.values()].map((o) => ({ ...o })),
       today: this.world.today(),
     };
   }
@@ -320,6 +323,23 @@ export class LocalBackend implements Backend {
     if (fee > 0) this.world.pay(this.userId, -fee, 'build', `fitout:${plot.id}:${floor}`);
     if (list.length === 0) this.world.plans.delete(key);
     else this.world.plans.set(key, { plotId: plot.id, floor, rooms: list });
+    this.world.changed();
+  }
+
+  async saveOfficeLayout(presetId: string, floor: 'wood' | 'tile', wallColor: string, dividerEnabled: boolean): Promise<void> {
+    await delay();
+    const s = this.needStartup();
+    const id = presetId.trim();
+    if (!id || id.length > 80) throw new BackendError('bad_input');
+    if (floor !== 'wood' && floor !== 'tile') throw new BackendError('bad_input');
+    this.world.officeLayouts.set(s.id, {
+      startupId: s.id,
+      presetId: id,
+      floor,
+      wallColor: wallColor.trim() || '#1f4e5f',
+      dividerEnabled: Boolean(dividerEnabled),
+      updatedAt: new Date(this.world.now()).toISOString(),
+    });
     this.world.changed();
   }
 

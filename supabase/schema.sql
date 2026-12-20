@@ -605,7 +605,22 @@ create policy "own agreements" on public.agreements for select to authenticated 
 -- No insert / update / delete policies: tables change only through the functions below.
 grant usage on schema public to anon, authenticated;
 grant select on public.plots, public.catalog, public.startups, public.bookings, public.orders, public.service_slots to anon, authenticated;
-grant select on public.floor_plans to anon, authenticated;
+grant select on public.floor_plans, public.plot_designs, public.building_types, public.room_kinds, public.type_floor_area to anon, authenticated;
+
+-- Saved Office Studio presets per startup (one active preset per startup; anyone can read).
+create table if not exists public.office_layouts (
+  startup_id uuid primary key references public.startups (id) on delete cascade,
+  owner uuid not null references auth.users (id) on delete cascade,
+  preset_id text not null check (length(preset_id) between 1 and 80),
+  floor_kind text not null default 'wood' check (floor_kind in ('wood', 'tile')),
+  wall_color text not null default '#1f4e5f' check (length(wall_color) between 4 and 16),
+  divider_enabled boolean not null default true,
+  updated_at timestamptz not null default now()
+);
+alter table public.office_layouts enable row level security;
+drop policy if exists "read office layouts" on public.office_layouts;
+create policy "read office layouts" on public.office_layouts for select to anon, authenticated using (true);
+grant select on public.office_layouts to anon, authenticated;
 grant select on public.wallets, public.ledger, public.agreements to authenticated;
 
 -- -------------------------------------------------------------- helpers ---
@@ -925,6 +940,32 @@ begin
   perform pay(uid, -c.price, 'service', p_service || '@' || p_day || '#' || p_slot);
 end $$;
 
+-- Save the visitor's own Office Studio preset automatically (one row per startup).
+create or replace function public.save_office_layout(
+  p_preset_id text,
+  p_floor_kind text default 'wood',
+  p_wall_color text default '#1f4e5f',
+  p_divider boolean default true
+) returns void language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); s startups;
+begin
+  if uid is null then raise exception 'no_startup'; end if;
+  s := me_startup();
+  if s.id is null then raise exception 'no_startup'; end if;
+  if p_preset_id is null or length(trim(p_preset_id)) = 0 or length(p_preset_id) > 80 then
+    raise exception 'bad_input';
+  end if;
+  if p_floor_kind not in ('wood', 'tile') then raise exception 'bad_input'; end if;
+  insert into office_layouts (startup_id, owner, preset_id, floor_kind, wall_color, divider_enabled, updated_at)
+  values (s.id, uid, trim(p_preset_id), p_floor_kind, coalesce(nullif(trim(p_wall_color), ''), '#1f4e5f'), coalesce(p_divider, true), now())
+  on conflict (startup_id) do update set
+    preset_id = excluded.preset_id,
+    floor_kind = excluded.floor_kind,
+    wall_color = excluded.wall_color,
+    divider_enabled = excluded.divider_enabled,
+    updated_at = now();
+end $$;
+
 -- Who may call what: the page (signed in, anonymous or not) calls only the page functions.
 revoke all on function public.pay(uuid, int, text, text) from public, anon, authenticated;
 revoke all on function public.settle_expired() from public, anon, authenticated;
@@ -939,6 +980,7 @@ revoke all on function public.renew_booking(int, text) from public;
 revoke all on function public.end_booking() from public;
 revoke all on function public.choose_building_type(text, text) from public;
 revoke all on function public.save_floor_plan(text, int, jsonb) from public;
+revoke all on function public.save_office_layout(text, text, text, boolean) from public;
 revoke all on function public.buy_item(text, int) from public;
 revoke all on function public.book_service(text, date, int) from public;
 grant execute on function public.refresh() to anon, authenticated;
@@ -949,6 +991,7 @@ grant execute on function public.renew_booking(int, text) to authenticated;
 grant execute on function public.end_booking() to authenticated;
 grant execute on function public.choose_building_type(text, text) to authenticated;
 grant execute on function public.save_floor_plan(text, int, jsonb) to authenticated;
+grant execute on function public.save_office_layout(text, text, text, boolean) to authenticated;
 grant execute on function public.buy_item(text, int) to authenticated;
 grant execute on function public.book_service(text, date, int) to authenticated;
 
@@ -957,7 +1000,7 @@ grant execute on function public.book_service(text, date, int) to authenticated;
 do $$
 declare t text;
 begin
-  foreach t in array array['startups', 'bookings', 'orders', 'service_slots', 'plot_designs', 'floor_plans'] loop
+  foreach t in array array['startups', 'bookings', 'orders', 'service_slots', 'plot_designs', 'floor_plans', 'office_layouts'] loop
     if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);
     end if;

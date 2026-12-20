@@ -9,7 +9,7 @@ import type { Space } from '../economy/catalog';
 import type { FloorPlan, RoomSpec } from '../economy/rooms';
 import { statementPage, type StatementFilter, type StatementPage } from '../economy/statement';
 import { dhakaToday } from '../economy/time';
-import { BackendError, ERROR_CODES, type Backend, type Booking, type ErrorCode, type LedgerEntry, type MyState, type PublicState, type RegisterInput, type Startup } from './types';
+import { BackendError, ERROR_CODES, type Backend, type Booking, type ErrorCode, type LedgerEntry, type MyState, type OfficeLayout, type PublicState, type RegisterInput, type Startup } from './types';
 
 type Row = Record<string, unknown>;
 /** The most ledger rows one statement reads. */
@@ -78,15 +78,26 @@ export class SupabaseBackend implements Backend {
     // Settle expired bookings first (works before sign-in too), then read the city.
     const settled = await this.db.rpc('refresh');
     const today = settled.error ? dhakaToday() : str(settled.data);
-    const [startups, bookings, orders, services, designs, plans] = await Promise.all([
+    const [startups, bookings, orders, services, designs, plans, officeLayoutsRes] = await Promise.all([
       this.db.from('startups').select('*').limit(5000),
       this.db.from('bookings').select('*').eq('status', 'active').gt('ends_on', today).limit(5000),
       this.db.from('orders').select('*').limit(20000),
       this.db.from('service_slots').select('service_id, day, slot, startup_id').gte('day', today).limit(5000),
       this.db.from('plot_designs').select('plot_id, type_id').limit(5000),
       this.db.from('floor_plans').select('plot_id, floor, rooms').limit(20000),
+      this.db.from('office_layouts').select('startup_id, preset_id, floor_kind, wall_color, divider_enabled, updated_at').limit(5000),
     ]);
     for (const r of [startups, bookings, orders, services, designs, plans]) if (r.error) fail(r.error);
+    const officeLayouts: OfficeLayout[] = !officeLayoutsRes.error && Array.isArray(officeLayoutsRes.data)
+      ? (officeLayoutsRes.data as Row[]).map((r) => ({
+          startupId: str(r.startup_id),
+          presetId: str(r.preset_id),
+          floor: r.floor_kind === 'tile' ? 'tile' : 'wood',
+          wallColor: str(r.wall_color),
+          dividerEnabled: Boolean(r.divider_enabled),
+          updatedAt: str(r.updated_at),
+        }))
+      : [];
     return {
       startups: (startups.data as Row[]).map(toStartup),
       bookings: (bookings.data as Row[]).map(toBooking),
@@ -94,6 +105,7 @@ export class SupabaseBackend implements Backend {
       services: (services.data as Row[]).map((r) => ({ serviceId: str(r.service_id), day: str(r.day), slot: Number(r.slot), startupId: str(r.startup_id) })),
       designs: (designs.data as Row[]).map((r) => ({ plotId: str(r.plot_id), typeId: str(r.type_id) })),
       plans: (plans.data as Row[]).map((r): FloorPlan => ({ plotId: str(r.plot_id), floor: Number(r.floor), rooms: Array.isArray(r.rooms) ? (r.rooms as RoomSpec[]).map((x) => ({ kind: x.kind, size: x.size })) : [] })),
+      officeLayouts,
       today,
     };
   }
@@ -150,6 +162,10 @@ export class SupabaseBackend implements Backend {
     await this.rpc('save_floor_plan', { p_plot: plotId, p_floor: floor, p_rooms: rooms.map((r) => ({ kind: r.kind, size: r.size })) });
   }
 
+  async saveOfficeLayout(presetId: string, floor: 'wood' | 'tile', wallColor: string, dividerEnabled: boolean): Promise<void> {
+    await this.rpc('save_office_layout', { p_preset_id: presetId, p_floor_kind: floor, p_wall_color: wallColor, p_divider: dividerEnabled });
+  }
+
   async buyItem(itemId: string, qty: number): Promise<void> {
     await this.rpc('buy_item', { p_item: itemId, p_qty: qty });
   }
@@ -175,7 +191,7 @@ export class SupabaseBackend implements Backend {
 
   subscribe(cb: () => void): () => void {
     const ch = this.db.channel('udyogpur-city');
-    for (const table of ['startups', 'bookings', 'orders', 'service_slots', 'plot_designs', 'floor_plans']) ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => cb());
+    for (const table of ['startups', 'bookings', 'orders', 'service_slots', 'plot_designs', 'floor_plans', 'office_layouts']) ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => cb());
     ch.subscribe();
     return () => void this.db.removeChannel(ch);
   }

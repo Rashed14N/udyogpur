@@ -63,6 +63,16 @@ export interface PlotDesign {
   typeId: string;
 }
 
+/** The saved Office Studio preset for a startup (auto-saved to DB). */
+export interface OfficeLayout {
+  startupId: string;
+  presetId: string;
+  floor: 'wood' | 'tile';
+  wallColor: string;
+  dividerEnabled: boolean;
+  updatedAt: string;
+}
+
 /** What everyone can see. */
 export interface PublicState {
   startups: Startup[];
@@ -74,6 +84,8 @@ export interface PublicState {
   designs: PlotDesign[];
   /** Saved room plans, one per planned floor. */
   plans: FloorPlan[];
+  /** Saved Office Studio presets, one per startup. */
+  officeLayouts?: OfficeLayout[];
   today: string;
 }
 
@@ -139,6 +151,8 @@ export interface Backend {
   chooseBuildingType(plotId: string, typeId: string): Promise<void>;
   /** A tenant of that floor designs its rooms, paying for rooms new or changed in kind or size. */
   saveFloorPlan(plotId: string, floor: number, rooms: RoomSpec[]): Promise<void>;
+  /** Saves the startup's chosen 3D Office Studio preset automatically (optional for offline stubs). */
+  saveOfficeLayout?(presetId: string, floor: 'wood' | 'tile', wallColor: string, dividerEnabled: boolean): Promise<void>;
   buyItem(itemId: string, qty: number): Promise<void>;
   bookService(serviceId: string, day: string, slot: number): Promise<void>;
   /** The visitor's whole ledger, filtered and paged (the Bank's statement). */

@@ -8,6 +8,7 @@ import { DISTRICTS, PLOTS, districtById, plotById, type DistrictId, type Plot } 
 import { agreementBodyHtml, agreementPage, bnDigits, spaceText, type AgreementSnapshot } from '../economy/agreement';
 import { CATALOG, COIN, LIMITS, MAX_QTY, PRICES, SECTORS, SERVICE_DAYS, SERVICE_SLOTS, TERMS, bookingCost, itemById, rentFor, spaceFloor, spacesOf, type ItemKind, type Space } from '../economy/catalog';
 import { FAMILIES, BUILDING_TYPES, pickerState, typeById, typeForPlot, type FamilyId } from '../economy/buildingTypes';
+import { OFFICE_CATEGORIES, officePresetById, officePresetsForCategory } from '../economy/officePresets';
 import { firstFree, isFree, type Occupancy } from '../economy/occupancy';
 import { statementPage, type StatementFilter, type StatementPage } from '../economy/statement';
 import { addDays, addMonths, dhakaToday } from '../economy/time';
@@ -69,6 +70,9 @@ export class CentrePanel {
   /** The picker: the family tab shown and the type selected. */
   private pickFamily: FamilyId = 'glass';
   private pickType = '';
+  /** Office preset browser (28 categories × 5 presets = 140) inside design-rooms. */
+  private officeCatId = 'saas';
+  private selectedOfficePreset = '';
   /** The tenant building a `lift` view belongs to (null: the civic building's own lift). */
   private liftPlot: string | null = null;
   /** Called with a floor of a tenant building (and whether to go to the stair foot). */
@@ -114,7 +118,7 @@ export class CentrePanel {
     this.building = HOME[view] ?? opts.building ?? this.building;
     if (view === 'lift') this.liftPlot = opts.plotId ?? null;
     if (opts.typeId) this.cardType = opts.typeId;
-    this.view = this.backend.kind === 'offline' && view !== 'lift' ? 'offline' : view;
+    this.view = this.backend.kind === 'offline' && view !== 'lift' && view !== 'design-rooms' ? 'offline' : view;
     if (view === 'statement') {
       this.filter = 'all';
       this.page = 0;
@@ -210,6 +214,7 @@ export class CentrePanel {
     else if (name === 'months') this.months = Number(el.value);
     else if (name === 'service') this.serviceId = el.value;
     else if (name === 'day') this.serviceDay = el.value;
+    else if (name === 'officeCat') this.officeCatId = el.value;
     else return;
     this.message = null;
     this.render();
@@ -251,6 +256,29 @@ export class CentrePanel {
         this.message = null;
         this.render();
         break;
+      case 'office-preset': {
+        const preset = officePresetById(arg);
+        if (!preset) break;
+        this.selectedOfficePreset = preset.id;
+        this.officeCatId = preset.catId;
+        try {
+          const key = `udyogpur.officePreset.${this.me?.startup?.id ?? 'default'}`;
+          localStorage.setItem(key, preset.id);
+        } catch { /* ignore storage errors */ }
+        const fullName = `${pick(preset.catEn, preset.catBn)} — ${pick(preset.en, preset.bn)}`;
+        if (this.me?.startup && this.backend.saveOfficeLayout && this.backend.kind !== 'offline') {
+          try {
+            await this.backend.saveOfficeLayout(preset.id, preset.floor, preset.wall, true);
+            await this.onChanged().catch(() => {});
+          } catch {
+            // Keep localStorage copy cleanly if DB function is not yet deployed
+          }
+        }
+        this.onToast(t('op.applied', { name: fullName }));
+        this.message = { text: t('op.applied', { name: fullName }), tone: 'ok' };
+        this.render();
+        break;
+      }
       case 'build': {
         const plotId = this.me?.booking?.plotId;
         const ty = typeById(arg);
@@ -489,9 +517,7 @@ export class CentrePanel {
       this.renderPicker(parts);
     } else if (view === 'design-rooms') {
       head(t('admin.rooms'), t('admin.roomsSub'));
-      parts.push(`<p class="cc-note">${esc(t('admin.soon'))}</p>`);
-      if (me?.booking) parts.push(`<p class="muted">${esc(t('cc.hasSpace', { plot: me.booking.plotId, space: this.spaceName(me.booking.plotId, me.booking.space) }))}</p>`);
-      parts.push(`<button class="primary" data-act="view" data-arg="booking">${esc(t('admin.toBooking'))}</button>`);
+      this.renderOfficePresets(parts);
     } else if (view === 'furniture' || view === 'tech' || view === 'services') {
       const tab = this.marketTab;
       head(t('cc.market'), t('cc.marketSub'));
@@ -626,6 +652,39 @@ export class CentrePanel {
       <label class="check"><input type="checkbox" name="agree" /> ${esc(t('cc.agree'))}</label>
       <div class="cc-row"><button class="primary" type="submit">${esc(t('cc.signPay', { n: coinText(draft.total) }))}</button><button class="ghost" type="button" data-act="back">${esc(t('cc.back'))}</button></div>
     </form>`);
+  }
+
+  /** Render the 28 B-type office categories × 5 presets (140 layouts) inside Admin Hall. */
+  private renderOfficePresets(parts: string[]): void {
+    if (!this.selectedOfficePreset && this.me?.startup) {
+      const savedDb = this.occ.state?.officeLayouts?.find((o) => o.startupId === this.me?.startup?.id);
+      if (savedDb) this.selectedOfficePreset = savedDb.presetId;
+    }
+    if (!this.selectedOfficePreset) {
+      try {
+        const key = `udyogpur.officePreset.${this.me?.startup?.id ?? 'default'}`;
+        this.selectedOfficePreset = localStorage.getItem(key) || '';
+      } catch { /* ignore */ }
+    }
+    if (this.me?.booking) {
+      parts.push(`<p class="muted">${esc(t('cc.hasSpace', { plot: this.me.booking.plotId, space: this.spaceName(this.me.booking.plotId, this.me.booking.space) }))}</p>`);
+    }
+    const current = this.selectedOfficePreset ? officePresetById(this.selectedOfficePreset) : undefined;
+    if (current) {
+      const fullName = `${pick(current.catEn, current.catBn)} — ${pick(current.en, current.bn)}`;
+      parts.push(`<p class="cc-note">${esc(t('op.current', { name: fullName }))}</p>`);
+    }
+    parts.push(`<div class="cc-row"><label>${esc(t('op.category'))}<select name="officeCat">${OFFICE_CATEGORIES.map((c) => `<option value="${c.id}" ${c.id === this.officeCatId ? 'selected' : ''}>${esc(pick(c.en, c.bn))}</option>`).join('')}</select></label></div>`);
+    parts.push('<div class="cc-items">');
+    for (const p of officePresetsForCategory(this.officeCatId)) {
+      const active = p.id === this.selectedOfficePreset;
+      const floorText = t(p.floor === 'tile' ? 'op.floor.tile' : 'op.floor.wood');
+      parts.push(`<button class="cc-item cc-type ${active ? 'on' : ''}" data-act="office-preset" data-arg="${p.id}"><b><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${esc(p.accent)};margin-right:6px;vertical-align:middle"></span>${esc(pick(p.en, p.bn))} (${esc(p.badge)})</b><span class="muted">${esc(floorText)} · ${esc(t('op.stands', { n: n(p.stands) }))}</span><span class="muted">${esc(t('op.divided'))}</span><span class="cc-price">${esc(active ? t('op.selected') : t('op.apply'))}</span></button>`);
+    }
+    parts.push('</div>');
+    const studioHref = current ? `./office-studio.html?preset=${encodeURIComponent(current.id)}` : './office-studio.html';
+    parts.push(`<p class="muted small">${esc(t('op.studioNote'))}</p>`);
+    parts.push(`<div class="cc-row"><a class="primary" href="${studioHref}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block;padding:8px 14px;border-radius:8px">${esc(t('op.openStudio'))}</a>${this.me?.booking ? '' : `<button class="secondary" data-act="view" data-arg="booking">${esc(t('admin.toBooking'))}</button>`}</div>`);
   }
 
   /** The "Choose your building" counter, drawn from pickerState. */

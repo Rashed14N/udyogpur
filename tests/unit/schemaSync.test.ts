@@ -14,7 +14,7 @@ describe('supabase/schema.sql', () => {
     const b = sql.indexOf(GEN_END);
     expect(a).toBeGreaterThan(0);
     expect(b).toBeGreaterThan(a);
-    const current = sql.slice(a, b + GEN_END.length);
+    const current = sql.slice(a, b + GEN_END.length).replace(/\r\n/g, '\n');
     const wanted = generatedSql();
     if (process.env.UPDATE_SQL === '1' && current !== wanted) {
       writeFileSync(FILE, sql.slice(0, a) + wanted + sql.slice(b + GEN_END.length));
@@ -63,7 +63,7 @@ describe('supabase/schema.sql', () => {
     expect(sql).toMatch(/grant execute on function public\.choose_building_type\(text, text\) to authenticated/);
     expect(sql).toMatch(/revoke all on function public\.choose_building_type\(text, text\) from public/);
     expect(sql).not.toMatch(/create policy "[^"]*" on public\.plot_designs for (insert|update|delete|all)/);
-    expect(sql).toMatch(/'plot_designs', 'floor_plans'\]/);
+    expect(sql).toMatch(/'plot_designs', 'floor_plans', 'office_layouts'\]/);
     for (const code of ["'locked'", "'floors'", "'no_space'", "'funds'", "'bad_input'"]) expect(sql.slice(sql.indexOf('function public.choose_building_type'))).toContain(`raise exception ${code}`);
   });
 
@@ -113,7 +113,7 @@ describe('supabase/schema.sql', () => {
     expect(sql).not.toMatch(/create policy "[^"]*" on public\.floor_plans for (insert|update|delete|all)/);
     expect(sql).toMatch(/grant execute on function public\.save_floor_plan\(text, int, jsonb\) to authenticated/);
     expect(sql).toMatch(/revoke all on function public\.save_floor_plan\(text, int, jsonb\) from public/);
-    expect(sql).toMatch(/'plot_designs', 'floor_plans'\]/);
+    expect(sql).toMatch(/'plot_designs', 'floor_plans', 'office_layouts'\]/);
     const fn = sql.slice(sql.indexOf('function public.save_floor_plan'), sql.indexOf('function public.buy_item'));
     for (const code of ['no_space', 'bad_input', 'too_many', 'too_big', 'no_washroom', 'funds']) expect(fn).toContain(`raise exception '${code}'`);
     expect(fn).toContain("'build', 'fitout:' || p_plot || ':' || p_floor");
