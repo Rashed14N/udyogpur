@@ -9,6 +9,8 @@ import { UPPER_FLOOR_Y } from '../config/dimensions';
 import type { StoreConfig } from '../config/storesConfig';
 import type { BuildingType } from '../economy/buildingTypes';
 import type { ItemModel } from '../economy/catalog';
+import { routeFurniture } from '../economy/furnishing';
+import { packFloor } from '../economy/roomPacker';
 import type { TenantView } from '../economy/occupancy';
 import type { PlaceBuilding } from './building';
 import { spotsFor } from './typedLayout';
@@ -198,7 +200,9 @@ export function furnish(b: PlaceBuilding, v: TenantView): THREE.Group {
   v.furniture.forEach((items, floor) => {
     const owner = v.tenants.whole ?? v.tenants.floors[floor];
     // A typed building has free spots computed per floor; the shared shell has two fixed lists.
-    const spots = b.type ? spotsFor(b.type, floor) : SPOTS[floor];
+    const packed = b.type && v.plans[floor]?.length ? packFloor(v.type, floor, v.plans[floor]) : null;
+    const routed = packed && packed.ok ? routeFurniture(items, packed.packing) : null;
+    const spots = routed ? [] : b.type ? spotsFor(b.type, floor) : SPOTS[floor];
     if (!spots) return;
     // Each floor's furniture hangs in that floor's group, so a far floor is hidden with its furniture.
     let parent: THREE.Object3D = root;
@@ -212,6 +216,12 @@ export function furnish(b: PlaceBuilding, v: TenantView): THREE.Group {
       }
       parent = g;
     }
+    routed?.forEach(({ kind, x, z, yaw }) => {
+      const m = itemModel(kind, owner?.colour ?? accent);
+      m.position.set(x, floor * UPPER_FLOOR_Y, z);
+      m.rotation.y = yaw;
+      parent.add(m);
+    });
     items.slice(0, spots.length).forEach((kind, i) => {
       const [x, z] = spots[i];
       const m = itemModel(kind, owner?.colour ?? accent);
