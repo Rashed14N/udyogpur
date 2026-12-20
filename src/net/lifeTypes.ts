@@ -72,5 +72,6 @@ export interface LifeBackend {
   applyJob?(jobId: string): Promise<void>;
   quitJob?(): Promise<void>;
   completeShift?(): Promise<{ paid: number; xpGain: number }>;
+  restEnergy?(): Promise<number>;
   subscribe(cb: () => void): () => void;
 }

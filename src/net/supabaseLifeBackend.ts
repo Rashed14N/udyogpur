@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { AvatarLook } from '../life/config';
-import { ENERGY_MAX } from '../life/jobs';
+import { ENERGY_MAX, jobById } from '../life/jobs';
 import { npcFilledCounts } from '../life/npcs';
 import { validateDisplayName } from '../life/profile';
 import { LocalLifeBackend } from './localLifeBackend';
@@ -8,6 +8,7 @@ import { LifeError, type LifeBackend, type LifeErrorCode, type LifeLedgerEntry, 
 
 const CODES: readonly LifeErrorCode[] = [
   'offline', 'bad_input', 'profanity', 'has_profile', 'no_profile', 'name_taken', 'funds', 'cap', 'max_transfer', 'not_found',
+  'no_vacancy', 'level_low', 'no_job', 'no_energy',
 ];
 
 type Row = Record<string, unknown>;
@@ -53,13 +54,23 @@ export class SupabaseLifeBackend implements LifeBackend {
       return { signedIn: false, userId: '', email: null, profile: null, cash: 0, bank: 0, energy: ENERGY_MAX, xp: 0, earnedToday: 0, jobId: null, jobFilled: npcFilledCounts(), ledger: [], citizens };
     }
 
-    const [pRes, wRes, lRes] = await Promise.all([
+    const [pRes, wRes, lRes, prRes, allProgRes] = await Promise.all([
       this.db.from('life_profiles').select('*').eq('user_id', user.id).maybeSingle(),
       this.db.from('life_wallets').select('*').eq('user_id', user.id).maybeSingle(),
       this.db.from('life_ledger').select('*').eq('user_id', user.id).order('id', { ascending: false }).limit(50),
+      this.db.from('life_progress').select('*').eq('user_id', user.id).maybeSingle(),
+      this.db.from('life_progress').select('job_id').not('job_id', 'is', null).limit(5000),
     ]);
     const pr = pRes.data as Row | null;
     const wr = wRes.data as Row | null;
+    const prog = prRes.data as Row | null;
+    const jobFilled = npcFilledCounts();
+    if (!allProgRes.error && Array.isArray(allProgRes.data)) {
+      for (const row of allProgRes.data as Row[]) {
+        const jid = str(row.job_id);
+        if (jid) jobFilled[jid] = (jobFilled[jid] ?? 0) + 1;
+      }
+    }
     const profile: PlayerProfile | null = pr
       ? {
           userId: str(pr.user_id),
@@ -92,11 +103,11 @@ export class SupabaseLifeBackend implements LifeBackend {
       profile,
       cash: wr ? Number(wr.cash) : 0,
       bank: wr ? Number(wr.bank) : 0,
-      energy: ENERGY_MAX,
-      xp: 0,
-      earnedToday: 0,
-      jobId: null,
-      jobFilled: npcFilledCounts(),
+      energy: prog ? Number(prog.energy) : ENERGY_MAX,
+      xp: prog ? Number(prog.xp) : 0,
+      earnedToday: prog ? Number(prog.earned_today) : 0,
+      jobId: prog?.job_id ? str(prog.job_id) : null,
+      jobFilled,
       ledger,
       citizens,
     };
@@ -176,6 +187,48 @@ export class SupabaseLifeBackend implements LifeBackend {
 
   async dropCashBag(x: number, y: number, z: number): Promise<void> {
     await this.db.rpc('life_drop_cash_bag', { p_x: x, p_y: y, p_z: z });
+  }
+
+  async applyJob(jobId: string): Promise<void> {
+    const job = jobById(jobId);
+    if (!job) throw new LifeError('bad_input', 'Job not found.');
+    const npcHeld = npcFilledCounts()[job.id] ?? 0;
+    const { error } = await this.db.rpc('life_apply_job', {
+      p_job_id: job.id,
+      p_min_level: job.minLevel,
+      p_slots: job.slots,
+      p_npc_filled: npcHeld,
+    });
+    if (error) fail(error);
+    this.listeners.forEach((cb) => cb());
+  }
+
+  async quitJob(): Promise<void> {
+    const { error } = await this.db.rpc('life_quit_job');
+    if (error) fail(error);
+    this.listeners.forEach((cb) => cb());
+  }
+
+  async completeShift(): Promise<{ paid: number; xpGain: number }> {
+    const st = await this.state();
+    const job = st.jobId ? jobById(st.jobId) : undefined;
+    if (!job) throw new LifeError('no_job', 'Apply for a job first.');
+    const { data, error } = await this.db.rpc('life_complete_shift', {
+      p_base_pay: job.pay,
+      p_energy_cost: job.energyCost,
+      p_xp_gain: 25,
+    });
+    if (error) fail(error);
+    this.listeners.forEach((cb) => cb());
+    const out = (data ?? {}) as { paid?: number; xpGain?: number };
+    return { paid: Number(out.paid ?? job.pay), xpGain: Number(out.xpGain ?? 25) };
+  }
+
+  async restEnergy(): Promise<number> {
+    const { data, error } = await this.db.rpc('life_rest_energy', { p_gain: 30 });
+    if (error) fail(error);
+    this.listeners.forEach((cb) => cb());
+    return Number(data ?? ENERGY_MAX);
   }
 
   subscribe(cb: () => void): () => void {

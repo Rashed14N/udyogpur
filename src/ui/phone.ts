@@ -106,6 +106,8 @@ export class PhoneUI {
   private rentedUnitId: string | null = null;
   private cases: PoliceCase[] = SEEDED_CASES.map((c) => ({ ...c }));
   private gigs: FreelanceGig[] = SEEDED_GIGS.map((g) => ({ ...g }));
+  private jobFilterCat = 'All';
+  private jobSearch = '';
   private readonly presence: PresenceTransport;
 
   onOpenMap: () => void = () => {};
@@ -124,6 +126,22 @@ export class PhoneUI {
     document.body.appendChild(this.root);
 
     this.root.addEventListener('click', (e) => void this.handleClick(e));
+    this.root.addEventListener('change', (e) => {
+      const el = e.target as HTMLElement;
+      if (el.id === 'clp-job-cat' && el instanceof HTMLSelectElement) {
+        this.jobFilterCat = el.value;
+        this.render();
+      }
+    });
+    this.root.addEventListener('input', (e) => {
+      const el = e.target as HTMLElement;
+      if (el.id === 'clp-job-q' && el instanceof HTMLInputElement) {
+        this.jobSearch = el.value;
+        this.render();
+        const ref = this.root.querySelector('#clp-job-q') as HTMLInputElement | null;
+        if (ref) { ref.focus(); ref.setSelectionRange(ref.value.length, ref.value.length); }
+      }
+    });
     this.backend.subscribe(() => void this.refresh());
     this.presence.onUpdate(() => {
       if (this.openFlag && this.app === 'chat') this.render();
@@ -249,6 +267,11 @@ export class PhoneUI {
         if (!this.backend.completeShift) throw new LifeError('offline', 'Shifts sync coming to live server in Stage 2 SQL.');
         const res = await this.backend.completeShift();
         this.msg = { text: `Shift complete! +${formatUc(res.paid)} to bank (+${res.xpGain} XP).`, err: false };
+        await this.refresh();
+      } else if (act === 'rest-energy') {
+        if (!this.backend.restEnergy) throw new LifeError('offline', 'Rest unavailable.');
+        const nextE = await this.backend.restEnergy();
+        this.msg = { text: `Rested! Energy is now ${nextE}/${ENERGY_MAX}.`, err: false };
         await this.refresh();
       } else if (act === 'chat-tab') {
         this.chatTab = arg as 'nearby' | 'shout' | 'online';
@@ -433,11 +456,18 @@ export class PhoneUI {
       const curJob = s?.jobId ? jobById(s.jobId) : undefined;
       const filledMap = s?.jobFilled ?? {};
       const totalFilled = Object.values(filledMap).reduce((a, b) => a + b, 0);
+      const cats = ['All', 'Retail', 'Food', 'Transport', 'Services', 'Trades', 'Health', 'Office', 'Tech', 'Public'];
+      const q = this.jobSearch.trim().toLowerCase();
+      const filtered = JOBS.filter((j) =>
+        (this.jobFilterCat === 'All' || j.category === this.jobFilterCat) &&
+        (!q || j.title.toLowerCase().includes(q) || j.employer.toLowerCase().includes(q)),
+      );
       body = `
         <div class="clp-head"><span class="clp-title">Jobs (${JOBS.length})</span><button class="clp-back" data-act="home">Home</button></div>
         <div class="clp-card">
           <div style="display:flex;justify-content:space-between;font-size:11.5px"><span>Level ${lvl} (${s?.xp ?? 0} XP)</span><span>Energy ${s?.energy ?? ENERGY_MAX}/${ENERGY_MAX}</span></div>
           <div style="display:flex;justify-content:space-between;font-size:11px;opacity:0.9"><span>Daily band: ${s?.earnedToday ?? 0}/${DAILY_FULL_RATE_BAND} UC</span><span>${TOTAL_JOB_SLOTS - totalFilled}/${TOTAL_JOB_SLOTS} open</span></div>
+          ${(s?.energy ?? ENERGY_MAX) < ENERGY_MAX ? `<button class="clp-btn alt" data-act="rest-energy" style="margin-top:4px;padding:5px 8px;font-size:11px">Take a Break (+30 Energy)</button>` : ''}
         </div>
         ${curJob ? `
           <div style="background:#1e293b;border:1px solid #14b8a6;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px">
@@ -448,8 +478,14 @@ export class PhoneUI {
               <button class="clp-btn danger" data-act="quit-job" style="flex:0 0 64px">Quit</button>
             </div>
           </div>` : ''}
-        <div class="clp-ledger" style="max-height:270px">
-          ${JOBS.map((j) => {
+        <div class="clp-row">
+          <input id="clp-job-q" class="clp-input" type="search" placeholder="Search job..." value="${esc(this.jobSearch)}" style="flex:1" />
+          <select id="clp-job-cat" class="clp-input" style="flex:0 0 98px;padding:7px 6px">
+            ${cats.map((c) => `<option value="${c}" ${c === this.jobFilterCat ? 'selected' : ''}>${c}</option>`).join('')}
+          </select>
+        </div>
+        <div class="clp-ledger" style="max-height:220px">
+          ${filtered.length === 0 ? '<div style="font-size:11px;color:#64748b">No matching jobs.</div>' : filtered.map((j) => {
             const f = filledMap[j.id] ?? 0;
             const open = Math.max(0, j.slots - f);
             const isMine = s?.jobId === j.id;

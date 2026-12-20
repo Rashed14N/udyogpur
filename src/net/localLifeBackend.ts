@@ -278,6 +278,16 @@ export class LocalLifeBackend implements LifeBackend {
     return { paid, xpGain };
   }
 
+  async restEnergy(): Promise<number> {
+    this.requireWallet();
+    if (!this.db.progress) this.db.progress = {};
+    const prog = this.db.progress[this.db.userId] ?? { energy: ENERGY_MAX, xp: 0, earnedToday: 0, jobId: null };
+    prog.energy = Math.min(ENERGY_MAX, prog.energy + 30);
+    this.db.progress[this.db.userId] = prog;
+    this.notify();
+    return prog.energy;
+  }
+
   subscribe(cb: () => void): () => void {
     this.listeners.add(cb);
     return () => this.listeners.delete(cb);
