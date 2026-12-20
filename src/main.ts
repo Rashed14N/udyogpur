@@ -461,7 +461,7 @@ async function boot(): Promise<void> {
         view ? tenantStore(view) : null,
         view ? (b) => void furnish(b, view) : undefined,
         // Startups' plots get a typed building; Main Street's places keep the shared two-storey shell.
-        view && !plot.street ? (s, c) => new TypedBuilding(c.scene, c.physics, c.mats, s.store, view.type, s.origin, s.rotY, c.onInspect) : undefined,
+        view && !plot.street ? (s, c) => new TypedBuilding(c.scene, c.physics, c.mats, s.store, view.type, s.origin, s.rotY, c.onInspect, view.plans) : undefined,
       );
     }
     if (changed.size) layout.refreshPlots();

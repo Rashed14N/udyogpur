@@ -239,3 +239,27 @@ export function streetSign(text: string, w = 512, h = 128): THREE.CanvasTexture 
   ctx.fillText(text, w / 2, h / 2 + 3);
   return tex(c);
 }
+
+/** Room name signs, one row each (English over Bangla), stacked in one sheet: row i is the i-th from the top. */
+export function roomSignSheet(rows: { en: string; bn: string }[], w = 512, rowH = 192): THREE.CanvasTexture {
+  const [c, ctx] = canvas(w, rowH * Math.max(1, rows.length));
+  const sans = fontStack({ typeface: 'sans' });
+  const bangla = `"Noto Sans Bengali", "Nirmala UI", Vrinda, ${sans}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  rows.forEach((r, i) => {
+    const y0 = i * rowH;
+    ctx.fillStyle = '#1c2530';
+    ctx.fillRect(0, y0, w, rowH);
+    ctx.strokeStyle = '#d8c48a';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(6, y0 + 6, w - 12, rowH - 12);
+    ctx.fillStyle = '#ffffff';
+    fitFont(ctx, r.en, sans, '600', 62, w - 48);
+    ctx.fillText(r.en, w / 2, y0 + rowH * 0.34);
+    ctx.fillStyle = '#e9dcb4';
+    fitFont(ctx, r.bn, bangla, '500', 56, w - 48);
+    ctx.fillText(r.bn, w / 2, y0 + rowH * 0.7);
+  });
+  return tex(c);
+}

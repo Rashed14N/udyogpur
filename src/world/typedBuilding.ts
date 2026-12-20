@@ -14,11 +14,14 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BUILDING, STAIR_RISER, STAIR_RUN, STAIR_TREAD_COUNT } from '../config/dimensions';
 import type { StoreConfig } from '../config/storesConfig';
 import { YARD, type BuildingType } from '../economy/buildingTypes';
+import { packFloor } from '../economy/roomPacker';
+import type { RoomSpec } from '../economy/rooms';
 import type { Physics } from '../core/physics';
 import { bladeSign, fasciaSign, windowDecal } from '../textures/brandTextures';
 import { type PlaceBuilding } from './building';
 import { SlidingDoor } from './doors';
 import { FAMILY_DECORATORS } from './families';
+import { PANEL, buildRooms } from './rooms3d';
 import { Builder, metricBox, subtractRects } from './geometry';
 import type { Materials } from './materials';
 import type { ProductDisplay } from './products';
@@ -61,6 +64,8 @@ export class TypedBuilding implements PlaceBuilding {
   private physics: Physics | null = null;
   private shown = new Set<number>();
   private lastVisitor: number | null | undefined;
+  /** The rects of each floor's built rooms, so the open floor's ceiling panels keep out of them. */
+  private readonly roomRects = new Map<number, Rect[]>();
 
   constructor(
     scene: THREE.Scene,
@@ -71,6 +76,8 @@ export class TypedBuilding implements PlaceBuilding {
     origin: THREE.Vector3,
     rotationY: number,
     onInspect: (d: ProductDisplay) => void,
+    /** The rooms planned on each floor (floor-indexed); a floor without a plan, or one that no longer packs, stays open. */
+    private readonly plans: RoomSpec[][] = [],
   ) {
     void onInspect; // typed buildings have no product pedestals
     this.layout = layoutFor(type);
@@ -283,11 +290,26 @@ export class TypedBuilding implements PlaceBuilding {
       for (const h of l.holesAt(f)) this.rails(f, h, l.tower && h === l.tower.flights[f - 1].hole ? 'stair' : 'open');
     }
 
+    // The rooms planned on this floor (walls, doors, signs and their own lights), when the plan still packs.
+    const plan = this.plans[f];
+    if (plan?.length) {
+      const packed = packFloor(type, f, plan);
+      if (packed.ok) {
+        this.roomRects.set(f, packed.packing.rooms.map((r) => r.rect));
+        buildRooms(this.floors[f], packed.packing, mats, {
+          y,
+          box: (size, pos, m, solid) => this.box(f, size, pos, m, solid, this.tex),
+          collider: (size, pos) => this.b.collider(size, pos),
+          own: (x) => void this.owned.push(x),
+        });
+      }
+    }
+
     // Light panels on the ceiling, so the floor is lit without a single real light.
     const panel = mats.emissive('#fff4dd', 2.2);
     for (let z = l.zFront - 4; z > l.zBack + 3; z -= 7) for (let x = Math.ceil((l.x0 + 4) / 7) * 7; x < l.x1 - 3; x += 7) {
       if (this.blocked(f, x, z)) continue;
-      this.box(f, [1.6, 0.02, 0.5], [x, y + CEIL - 0.012, z], panel, false);
+      this.box(f, PANEL, [x, y + CEIL - 0.012, z], panel, false);
     }
 
     // The tower's walls on this floor: left side, partition, and the front wall with its doorway.
@@ -321,15 +343,17 @@ export class TypedBuilding implements PlaceBuilding {
     void w;
   }
 
-  /** True where a ceiling panel would hang over the stair, lift or atrium. */
+  /** True where a ceiling panel would hang over the stair, lift or atrium, or touch a room on floor f (rooms carry their own). */
   private blocked(f: number, x: number, z: number): boolean {
     const l = this.layout;
     const rs: Rect[] = [];
     if (l.tower) rs.push(l.tower.rect);
     if (l.lift) rs.push(l.lift.rect);
     if (l.atrium) rs.push(l.atrium);
-    void f;
-    return rs.some((r) => x > r.x0 - 1 && x < r.x1 + 1 && z > r.z0 - 0.6 && z < r.z1 + 0.6);
+    if (rs.some((r) => x > r.x0 - 1 && x < r.x1 + 1 && z > r.z0 - 0.6 && z < r.z1 + 0.6)) return true;
+    const hx = PANEL[0] / 2 + 0.1;
+    const hz = PANEL[2] / 2 + 0.1;
+    return (this.roomRects.get(f) ?? []).some((r) => x > r.x0 - hx && x < r.x1 + hx && z > r.z0 - hz && z < r.z1 + hz);
   }
 
   /** A guard (glass over a handrail) round an opening, standing on the floor finish. */
