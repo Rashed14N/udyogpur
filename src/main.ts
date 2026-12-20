@@ -33,6 +33,7 @@ import { createLifeBackend } from './net/supabaseLifeBackend';
 import { createPresenceTransport } from './net/presence';
 import { RemotePlayers } from './world/remotePlayers';
 import { LandmarkMarkers } from './world/landmarkSigns';
+import { LifeBuildings } from './world/lifeBuildings';
 import { WorkZone3D } from './world/workZone';
 import { HomeZone3D } from './world/homeZone';
 import { APARTMENTS } from './life/systems';
@@ -432,7 +433,8 @@ async function boot(): Promise<void> {
   const lifeBackend = createLifeBackend();
   const presence = createPresenceTransport();
   const remotePlayers = new RemotePlayers(gfx.scene);
-  const landmarks = new LandmarkMarkers(gfx.scene, curb);
+  const lifeBuildings = new LifeBuildings(gfx.scene, physics, curb);
+  const landmarks = new LandmarkMarkers(gfx.scene, curb, lifeBuildings.all());
   const workZone = new WorkZone3D(gfx.scene, curb);
   const homeZone = new HomeZone3D(gfx.scene, curb);
   let restingAtHome = false;
@@ -442,7 +444,8 @@ async function boot(): Promise<void> {
       const ls = await lifeBackend.state();
       const job = ls.jobId ? jobById(ls.jobId) : undefined;
       const lm = job ? landmarkForEmployer(job.employer) : undefined;
-      if (job && lm) workZone.setJobZone(lm.x, lm.z, `${job.title} (${lm.plotId})`);
+      const b = lm ? lifeBuildings.get(lm.id) : undefined;
+      if (job && lm) workZone.setJobZone(b ? b.x : lm.x, b ? b.z : lm.z, `${job.title} (${lm.plotId})`);
       else workZone.clear();
     } catch { /* ignore */ }
   };
@@ -481,8 +484,11 @@ async function boot(): Promise<void> {
   phone.onOpenLogin = () => void loginModal.open();
   phone.getPlayerPos = () => ({ x: player.feet.x, z: player.feet.z });
   phone.onSetGps = (tx, tz, plotId, label) => {
-    gpsTarget = { x: tx, z: tz, plotId, label };
-    landmarks.setGpsTarget(tx, tz);
+    const match = lifeBuildings.all().find((b) => b.landmark.plotId === plotId);
+    const gx = match ? match.frontX : tx;
+    const gz = match ? match.frontZ : tz;
+    gpsTarget = { x: gx, z: gz, plotId, label };
+    landmarks.setGpsTarget(gx, gz);
     gpsEl.style.display = 'block';
     hud.showToast(`GPS set: Plot ${plotId} · ${label} — drive your car or call Auto!`);
   };
@@ -490,8 +496,9 @@ async function boot(): Promise<void> {
     if (!unitId) { homeZone.clear(); return; }
     const unit = APARTMENTS.find((u) => u.id === unitId);
     const lm = landmarkForApartment(unitId);
+    const b = lm ? lifeBuildings.get(lm.id) : undefined;
     if (unit && lm) {
-      homeZone.setHome(lm.x, lm.z, `${unit.building} (${lm.plotId})`, unit.hasGarage);
+      homeZone.setHome(b ? b.x : lm.x, b ? b.z : lm.z, `${unit.building} (${lm.plotId})`, unit.hasGarage);
       hud.showToast(`Home ready at Plot ${lm.plotId} · ${unit.building}!`);
     }
   };

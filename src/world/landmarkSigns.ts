@@ -50,6 +50,8 @@ function makeLandmarkSignTexture(lm: CityLandmark): THREE.CanvasTexture {
  * Stage A: Physical 3D exterior landmark signs, glowing ground entry pads,
  * and a tall sky-beam GPS beacon for the active destination.
  */
+import type { BuiltLandmark } from './lifeBuildings';
+
 export class LandmarkMarkers {
   private readonly group = new THREE.Group();
   private readonly gpsBeam: THREE.Mesh;
@@ -57,17 +59,22 @@ export class LandmarkMarkers {
   private readonly rings: THREE.Mesh[] = [];
   private readonly seenCoords = new Set<string>();
 
-  constructor(scene: THREE.Scene, groundY = 0.16) {
+  constructor(scene: THREE.Scene, groundY = 0.16, builtList?: readonly BuiltLandmark[]) {
     const postMat = new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.6, roughness: 0.35 });
+    const builtMap = new Map<string, BuiltLandmark>();
+    if (builtList) for (const b of builtList) builtMap.set(b.landmark.id, b);
 
     for (const lm of CITY_LANDMARKS) {
+      const b = builtMap.get(lm.id);
+      const px = b ? b.frontX : lm.x;
+      const pz = b ? b.frontZ : lm.z;
       // Avoid duplicate 3D poles at identical coordinates (e.g. two units in Riverside Flats)
-      const coordKey = `${lm.x},${lm.z}`;
+      const coordKey = `${Math.round(px)},${Math.round(pz)}`;
       if (this.seenCoords.has(coordKey)) continue;
       this.seenCoords.add(coordKey);
 
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 4.6, 10), postMat);
-      post.position.set(lm.x, groundY + 2.3, lm.z);
+      post.position.set(px + (b ? Math.cos(b.yaw) * 4.5 : 0), groundY + 2.3, pz - (b ? Math.sin(b.yaw) * 4.5 : 0));
       post.castShadow = true;
       this.group.add(post);
 
@@ -77,16 +84,17 @@ export class LandmarkMarkers {
         new THREE.BoxGeometry(4.8, 1.5, 0.22),
         [postMat, postMat, postMat, postMat, faceMat, faceMat],
       );
-      sign.position.set(lm.x, groundY + 4.9, lm.z);
+      sign.position.set(post.position.x, groundY + 4.9, post.position.z);
+      if (b) sign.rotation.y = b.yaw;
       this.group.add(sign);
 
-      // Glowing ground entry ring
+      // Glowing ground entry ring at the doorway
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(1.75, 2.2, 28),
         new THREE.MeshBasicMaterial({ color: lm.color, side: THREE.DoubleSide, transparent: true, opacity: 0.55 }),
       );
       ring.rotation.x = -Math.PI / 2;
-      ring.position.set(lm.x, groundY + 0.03, lm.z);
+      ring.position.set(px, groundY + 0.04, pz);
       this.group.add(ring);
       this.rings.push(ring);
     }

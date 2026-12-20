@@ -32,7 +32,7 @@ export class WorkZone3D {
       }),
     );
     this.ring.rotation.x = -Math.PI / 2;
-    this.ring.position.y = groundY + 0.04;
+    this.ring.position.y = groundY + 0.11;
     this.ring.visible = false;
     scene.add(this.ring);
 
@@ -46,7 +46,7 @@ export class WorkZone3D {
       }),
     );
     this.fill.rotation.x = -Math.PI / 2;
-    this.fill.position.y = groundY + 0.025;
+    this.fill.position.y = groundY + 0.10;
     this.fill.visible = false;
     scene.add(this.fill);
 

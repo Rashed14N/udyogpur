@@ -18,42 +18,22 @@ export class HomeZone3D {
   private inside = false;
 
   constructor(scene: THREE.Scene, groundY = 0.17) {
-    // Glowing emerald Home Zone ring
+    // Subtle emerald floor ring inside the real 3D apartment room
     this.ring = new THREE.Mesh(
       new THREE.RingGeometry(HOME_ZONE_RADIUS - 0.32, HOME_ZONE_RADIUS, 44),
-      new THREE.MeshBasicMaterial({ color: '#10b981', side: THREE.DoubleSide, transparent: true, opacity: 0.72 }),
+      new THREE.MeshBasicMaterial({ color: '#10b981', side: THREE.DoubleSide, transparent: true, opacity: 0.55 }),
     );
     this.ring.rotation.x = -Math.PI / 2;
-    this.ring.position.y = groundY + 0.04;
+    this.ring.position.y = groundY + 0.09;
     this.group.add(this.ring);
 
-    // Mini 3D Changing Room / Closet booth (for Job Uniforms!)
-    const closetMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.55 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: '#10b981', roughness: 0.35, metalness: 0.3 });
-    const closet = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.35, 1.4), closetMat);
-    closet.position.set(-2.6, groundY + 1.18, -2.2);
-    closet.castShadow = true;
-    this.group.add(closet);
-    const door = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.95, 0.08), trimMat);
-    door.position.set(-2.6, groundY + 1.0, -1.48);
-    this.group.add(door);
-
-    // Mini 3D Bed / Rest pad inside the home zone
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.42, 1.4), new THREE.MeshStandardMaterial({ color: '#6b4423', roughness: 0.65 }));
-    frame.position.set(2.4, groundY + 0.21, -2.2);
-    frame.castShadow = true;
-    this.group.add(frame);
-    const mattress = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.2, 1.2), new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.88 }));
-    mattress.position.set(2.4, groundY + 0.5, -2.2);
-    this.group.add(mattress);
-
-    // Optional garage parking spot marker outside
+    // Optional garage parking highlight pad beside the apartment building
     this.garagePad = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.2, 5.4),
-      new THREE.MeshBasicMaterial({ color: '#facc15', side: THREE.DoubleSide, transparent: true, opacity: 0.22 }),
+      new THREE.PlaneGeometry(3.8, 6.2),
+      new THREE.MeshBasicMaterial({ color: '#facc15', side: THREE.DoubleSide, transparent: true, opacity: 0.16 }),
     );
     this.garagePad.rotation.x = -Math.PI / 2;
-    this.garagePad.position.set(0, groundY + 0.03, 3.8);
+    this.garagePad.position.set(13.8, groundY + 0.09, 0);
     this.group.add(this.garagePad);
 
     this.group.visible = false;
