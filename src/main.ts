@@ -450,9 +450,19 @@ async function boot(): Promise<void> {
   lifeBackend.subscribe(() => void startPresenceIfReady());
   const phone = new PhoneUI(lifeBackend, presence);
   const loginModal = new LoginModal(lifeBackend);
+  let gpsTarget: { x: number; z: number; plotId: string; label: string } | null = null;
+  const gpsEl = document.createElement('div');
+  gpsEl.style.cssText = 'position:fixed;top:14px;left:50%;transform:translateX(-50%);background:rgba(15,23,42,0.88);color:#f8fafc;border:1px solid #38bdf8;border-radius:999px;padding:6px 14px;font:700 12px/1.2 -apple-system,Segoe UI,sans-serif;z-index:85;display:none;box-shadow:0 6px 20px rgba(0,0,0,0.35)';
+  document.body.appendChild(gpsEl);
   phone.onOpenMap = () => openMap('hud');
   phone.onOpenGarage = () => openGarage('hud');
   phone.onOpenLogin = () => void loginModal.open();
+  phone.getPlayerPos = () => ({ x: player.feet.x, z: player.feet.z });
+  phone.onSetGps = (tx, tz, plotId, label) => {
+    gpsTarget = { x: tx, z: tz, plotId, label };
+    gpsEl.style.display = 'block';
+    hud.showToast(`GPS set: Plot ${plotId} · ${label} — drive your car or call Auto!`);
+  };
   phone.onToast = (msg) => hud.showToast(msg);
   loginModal.onDone = () => {
     void startPresenceIfReady();
@@ -1195,6 +1205,16 @@ async function boot(): Promise<void> {
     sound.updateListener(gfx.camera);
     updateMarker(dt, elapsed);
     const feetNow = player.feet;
+    if (gpsTarget) {
+      const dist = Math.round(Math.hypot(gpsTarget.x - feetNow.x, gpsTarget.z - feetNow.z));
+      if (dist <= 14) {
+        hud.showToast(`Arrived at Plot ${gpsTarget.plotId} · ${gpsTarget.label}!`);
+        gpsTarget = null;
+        gpsEl.style.display = 'none';
+      } else {
+        gpsEl.textContent = `GPS · Plot ${gpsTarget.plotId} · ${gpsTarget.label} — ${dist} m`;
+      }
+    }
     if (presenceStarted) presence.updatePosition(feetNow.x, feetNow.y, feetNow.z, player.yaw);
     remotePlayers.update(dt, gfx.camera.position);
     crowd.update(dt, {

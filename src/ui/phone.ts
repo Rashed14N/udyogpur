@@ -2,13 +2,15 @@ import { canSendChat, validateChatText, type ChatKind } from '../life/chat';
 import { getWorldClock } from '../life/clock';
 import { BUILD_OPTIONS, HAIR_COLORS, LIFE_CONFIG, SHIRT_COLORS, SKIN_TONES, type AvatarLook, type BodyBuild } from '../life/config';
 import { DAILY_FULL_RATE_BAND, ENERGY_MAX, JOBS, TOTAL_JOB_SLOTS, jobById, levelFromXp } from '../life/jobs';
-import { FREE_STARTER_IDS, WARDROBE_ITEMS, canBuyWardrobeItem, equipWardrobeItem, type EquippedOutfit } from '../life/wardrobe';
+import { landmarkForApartment, landmarkForEmployer, CITY_LANDMARKS } from '../life/landmarks';
+import { SEEDED_RIDES, canAcceptRide, createRideRequest, type RideRequest } from '../life/rides';
+import { FREE_STARTER_IDS, WARDROBE_ITEMS, canBuyWardrobeItem, equipWardrobeItem, uniformsForJob, type EquippedOutfit } from '../life/wardrobe';
 import { APARTMENTS, SEEDED_CASES, SEEDED_GIGS, canPostGig, canRentApartment, type FreelanceGig, type PoliceCase } from '../life/systems';
 import { formatUc } from '../life/wallet';
 import { LifeError, type LifeBackend, type LifeState } from '../net/lifeTypes';
 import { LocalPresenceTransport, type PresenceTransport } from '../net/presence';
 
-type PhoneApp = 'home' | 'bank' | 'profile' | 'jobs' | 'chat' | 'shop' | 'home_apt' | 'police' | 'gigs';
+type PhoneApp = 'home' | 'bank' | 'profile' | 'jobs' | 'chat' | 'shop' | 'home_apt' | 'police' | 'gigs' | 'rides';
 
 const STYLE_ID = 'city-life-phone-styles';
 function injectPhoneStyles(): void {
@@ -106,6 +108,7 @@ export class PhoneUI {
   private rentedUnitId: string | null = null;
   private cases: PoliceCase[] = SEEDED_CASES.map((c) => ({ ...c }));
   private gigs: FreelanceGig[] = SEEDED_GIGS.map((g) => ({ ...g }));
+  private rides: RideRequest[] = SEEDED_RIDES.map((r) => ({ ...r }));
   private jobFilterCat = 'All';
   private jobSearch = '';
   private readonly presence: PresenceTransport;
@@ -115,7 +118,9 @@ export class PhoneUI {
   onOpenLogin: () => void = () => {};
   onToast: (text: string) => void = () => {};
   onAvatarChange: (look: AvatarLook) => void = () => {};
+  onSetGps: (x: number, z: number, plotId: string, label: string) => void = () => {};
   onClose: () => void = () => {};
+  getPlayerPos: () => { x: number; z: number } = () => ({ x: 0, z: 0 });
 
   constructor(private readonly backend: LifeBackend, presence?: PresenceTransport) {
     this.presence = presence ?? new LocalPresenceTransport();
@@ -218,7 +223,7 @@ export class PhoneUI {
       else if (act === 'app') {
         if (arg === 'map') { void this.toggle(false); this.onOpenMap(); }
         else if (arg === 'car') { void this.toggle(false); this.onOpenGarage(); }
-        else if (arg === 'bank' || arg === 'profile' || arg === 'jobs' || arg === 'chat' || arg === 'shop' || arg === 'home_apt' || arg === 'police' || arg === 'gigs') { this.app = arg; this.msg = null; this.render(); }
+        else if (arg === 'bank' || arg === 'profile' || arg === 'jobs' || arg === 'chat' || arg === 'shop' || arg === 'home_apt' || arg === 'police' || arg === 'gigs' || arg === 'rides') { this.app = arg; this.msg = null; this.render(); }
         else { this.onToast(`${arg} unlocks in the next City Life stage.`); }
       } else if (act === 'signin') {
         void this.toggle(false);
@@ -343,7 +348,77 @@ export class PhoneUI {
         this.cases.unshift({ id, reporterName: this.life?.profile?.displayName ?? 'Citizen', kind: 'pickpocket', location: loc, details: det, status: 'open', claimedBy: null, createdAt: Date.now() });
         this.msg = { text: `Complaint ${id} filed with Police HQ.`, err: false };
         this.render();
+      } else if (act === 'gps-landmark') {
+        const [lx, lz, plotId, ...rest] = arg.split('|');
+        const label = rest.join('|') || 'Destination';
+        this.onSetGps(Number(lx), Number(lz), plotId || '—', label);
+        this.msg = { text: `GPS pinned: ${plotId} · ${label}. Drive your car or call Auto!`, err: false };
+        this.render();
+      } else if (act === 'call-auto') {
+        const [lx, lz, plotId, ...rest] = arg.split('|');
+        const label = rest.join('|') || 'Destination';
+        const pos = this.getPlayerPos();
+        const ride = createRideRequest({
+          id: `RIDE-${201 + this.rides.length}`,
+          passengerName: this.life?.profile?.displayName ?? 'Citizen',
+          pickupPlot: 'C-01',
+          pickupX: Math.round(pos.x),
+          pickupZ: Math.round(pos.z),
+          destPlot: plotId || '—',
+          destLabel: label,
+          destX: Number(lx),
+          destZ: Number(lz),
+        });
+        this.rides.unshift(ride);
+        this.app = 'rides';
+        this.msg = { text: `Auto called to ${plotId} (${label})! Fare: ${ride.fare} UC · ETA ~${ride.etaSec}s`, err: false };
+        this.render();
+      } else if (act === 'accept-ride') {
+        if (!canAcceptRide(this.life?.jobId)) {
+          this.msg = { text: 'Only Taxi/Bus Drivers or Delivery Riders can accept rides!', err: true };
+          this.render();
+          return;
+        }
+        const r = this.rides.find((x) => x.id === arg);
+        if (r && r.status === 'waiting') {
+          r.status = 'accepted';
+          r.driverName = this.life?.profile?.displayName ?? 'Driver';
+          this.onSetGps(r.pickupX, r.pickupZ, r.pickupPlot, `Pickup: ${r.passengerName}`);
+          this.msg = { text: `Ride accepted! GPS set to Pickup Plot ${r.pickupPlot}.`, err: false };
+        }
+        this.render();
+      } else if (act === 'pickup-ride') {
+        const r = this.rides.find((x) => x.id === arg);
+        if (r && r.status === 'accepted') {
+          r.status = 'picked_up';
+          this.onSetGps(r.destX, r.destZ, r.destPlot, r.destLabel);
+          this.msg = { text: `Passenger aboard! GPS set to ${r.destPlot} · ${r.destLabel}.`, err: false };
+        }
+        this.render();
+      } else if (act === 'finish-ride') {
+        const r = this.rides.find((x) => x.id === arg);
+        if (r && r.status === 'picked_up') {
+          r.status = 'completed';
+          this.msg = { text: `Dropped off at ${r.destPlot}! Fare: ${r.fare} UC.`, err: false };
+        }
+        this.render();
+      } else if (act === 'wear-job-uniform') {
+        const uniforms = uniformsForJob(this.life?.jobId);
+        if (uniforms.length === 0) {
+          this.msg = { text: 'No official uniform for your current job.', err: true };
+        } else {
+          const next = { ...this.equipped };
+          for (const u of uniforms) next[u.slot] = u.id;
+          this.equipped = next;
+          this.msg = { text: `Equipped ${uniforms.map((u) => u.name).join(' + ')}!`, err: false };
+        }
+        this.render();
       } else if (act === 'claim-case') {
+        if (this.life?.jobId !== 'police') {
+          this.msg = { text: 'Only hired Police Officers can investigate or close cases!', err: true };
+          this.render();
+          return;
+        }
         const c = this.cases.find((x) => x.id === arg);
         if (c) {
           c.status = c.status === 'open' ? 'investigating' : 'closed';
@@ -392,6 +467,7 @@ export class PhoneUI {
         { id: 'profile', label: 'Profile', color: '#2563eb', ico: 'P', live: true },
         { id: 'map', label: 'Map / GPS', color: '#0284c7', ico: 'M', live: true },
         { id: 'car', label: 'Car', color: '#d97706', ico: 'C', live: true },
+        { id: 'rides', label: 'Auto', color: '#eab308', ico: 'A', live: true },
         { id: 'jobs', label: 'Jobs', color: '#7c3aed', ico: 'J', live: true },
         { id: 'chat', label: 'Chat', color: '#0891b2', ico: 'T', live: true },
         { id: 'shop', label: 'Wardrobe', color: '#be185d', ico: 'W', live: true },
@@ -477,7 +553,8 @@ export class PhoneUI {
             <div style="font-size:11px;color:#94a3b8">${esc(curJob.employer)} · ${curJob.pay} UC/shift · -${curJob.energyCost} energy</div>
             <div class="clp-row">
               <button class="clp-btn" data-act="work-shift">Complete Shift</button>
-              <button class="clp-btn danger" data-act="quit-job" style="flex:0 0 64px">Quit</button>
+              ${(() => { const lm = landmarkForEmployer(curJob.employer); return lm ? `<button class="clp-btn alt" data-act="gps-landmark" data-arg="${lm.x}|${lm.z}|${lm.plotId}|${esc(lm.name)}" style="flex:0 0 46px;padding:6px 4px;font-size:10px">GPS</button><button class="clp-btn alt" data-act="call-auto" data-arg="${lm.x}|${lm.z}|${lm.plotId}|${esc(lm.name)}" style="flex:0 0 48px;padding:6px 4px;font-size:10px">Auto</button>` : ''; })()}
+              <button class="clp-btn danger" data-act="quit-job" style="flex:0 0 46px;padding:6px 4px;font-size:10px">Quit</button>
             </div>
           </div>` : ''}
         <div class="clp-row">
@@ -533,46 +610,69 @@ export class PhoneUI {
             <button class="clp-btn" data-act="chat-send" style="flex:0 0 64px">Send</button>
           </div>`}`;
     } else if (this.app === 'shop') {
+      const jobUniforms = uniformsForJob(s?.jobId);
+      const effectiveOwned = new Set([...this.ownedClothes, ...jobUniforms.map((u) => u.id)]);
       body = `
-        <div class="clp-head"><span class="clp-title">Shop &amp; Wardrobe</span><button class="clp-back" data-act="home">Home</button></div>
-        <div style="font-size:11px;color:#94a3b8">Bank: <b>${formatUc(s?.bank ?? 0)}</b> · ${this.ownedClothes.length}/${WARDROBE_ITEMS.length} owned</div>
-        <div class="clp-ledger" style="max-height:300px">
+        <div class="clp-head"><span class="clp-title">Changing Room</span><button class="clp-back" data-act="home">Home</button></div>
+        <div style="font-size:11px;color:#94a3b8">Bank: <b>${formatUc(s?.bank ?? 0)}</b> · ${effectiveOwned.size}/${WARDROBE_ITEMS.length} unlocked</div>
+        ${jobUniforms.length > 0 ? `<button class="clp-btn" data-act="wear-job-uniform">Wear Job Uniform (${esc(jobUniforms.map((u) => u.name).join(' + '))})</button>` : ''}
+        <div class="clp-ledger" style="max-height:280px">
           ${WARDROBE_ITEMS.map((item) => {
-            const owned = this.ownedClothes.includes(item.id);
+            const lockedByJob = Boolean(item.uniformFor && item.uniformFor !== s?.jobId);
+            const owned = effectiveOwned.has(item.id);
             const worn = this.equipped[item.slot] === item.id;
             return `<div class="clp-lrow" style="align-items:center;gap:6px">
               <span style="width:14px;height:14px;border-radius:4px;background:${item.color};border:1px solid rgba(255,255,255,0.25);flex-shrink:0"></span>
               <div style="flex:1;min-width:0">
                 <div style="font-weight:700;font-size:11.5px">${esc(item.name)}${item.uniformFor ? ' ★' : ''}</div>
-                <div style="font-size:10px;color:#94a3b8">${item.slot} · ${item.price === 0 ? 'Starter' : formatUc(item.price)}</div>
+                <div style="font-size:10px;color:#94a3b8">${item.slot} · ${lockedByJob ? `Job: ${item.uniformFor}` : item.uniformFor ? 'Job uniform (Free)' : item.price === 0 ? 'Starter' : formatUc(item.price)}</div>
               </div>
-              <button class="clp-btn ${worn ? 'alt' : ''}" data-act="${owned ? 'wear-cloth' : 'buy-cloth'}" data-arg="${item.id}" style="flex:0 0 60px;padding:5px 6px;font-size:10px" ${worn ? 'disabled' : ''}>${worn ? 'Worn' : owned ? 'Wear' : 'Buy'}</button>
+              <button class="clp-btn ${worn || lockedByJob ? 'alt' : ''}" data-act="${owned ? 'wear-cloth' : 'buy-cloth'}" data-arg="${item.id}" style="flex:0 0 60px;padding:5px 6px;font-size:10px" ${worn || lockedByJob ? 'disabled' : ''}>${lockedByJob ? 'Locked' : worn ? 'Worn' : owned ? 'Wear' : 'Buy'}</button>
             </div>`;
           }).join('')}
         </div>`;
     } else if (this.app === 'home_apt') {
       const cur = this.rentedUnitId ? APARTMENTS.find((u) => u.id === this.rentedUnitId) : null;
+      const curLm = cur ? landmarkForApartment(cur.id) : undefined;
+      const jobUniforms = uniformsForJob(s?.jobId);
       body = `
-        <div class="clp-head"><span class="clp-title">Home &amp; Rent</span><button class="clp-back" data-act="home">Home</button></div>
-        ${cur ? `<div class="clp-card"><div style="font-weight:800">${esc(cur.building)} · ${cur.size}</div><div style="font-size:11px">${cur.dailyRent} UC/day · ${cur.hasGarage ? 'Garage included' : 'No garage'}</div><button class="clp-btn danger" data-act="leave-apt">End Lease</button></div>` : ''}
-        <div class="clp-ledger" style="max-height:260px">
-          ${APARTMENTS.map((u) => `<div class="clp-lrow" style="align-items:center;gap:6px">
-            <div style="flex:1"><div style="font-weight:700">${esc(u.building)} (${u.size})</div><div style="font-size:10px;color:#94a3b8">Floor ${u.floor} · ${u.dailyRent} UC/day${u.hasGarage ? ' · Garage' : ''}</div></div>
-            <button class="clp-btn ${this.rentedUnitId === u.id ? 'alt' : ''}" data-act="rent-apt" data-arg="${u.id}" style="flex:0 0 58px;padding:5px 6px;font-size:10px" ${this.rentedUnitId ? 'disabled' : ''}>${this.rentedUnitId === u.id ? 'Yours' : 'Rent'}</button>
-          </div>`).join('')}
+        <div class="clp-head"><span class="clp-title">Home &amp; Changing Room</span><button class="clp-back" data-act="home">Home</button></div>
+        ${cur ? `<div class="clp-card">
+          <div style="font-weight:800">${esc(cur.building)} · ${cur.size}</div>
+          <div style="font-size:11px">${cur.dailyRent} UC/day · ${cur.hasGarage ? 'Garage included' : 'No garage'}</div>
+          <div class="clp-row">
+            ${curLm ? `<button class="clp-btn" data-act="gps-landmark" data-arg="${curLm.x}|${curLm.z}|${curLm.plotId}|${esc(curLm.name)}">GPS (${curLm.plotId})</button><button class="clp-btn alt" data-act="call-auto" data-arg="${curLm.x}|${curLm.z}|${curLm.plotId}|${esc(curLm.name)}">Call Auto</button>` : ''}
+            <button class="clp-btn alt" data-act="app" data-arg="shop">Closet</button>
+          </div>
+          ${jobUniforms.length > 0 ? `<button class="clp-btn alt" data-act="wear-job-uniform" style="font-size:11px;padding:6px">Wear Job Uniform (${esc(jobUniforms[0].name)})</button>` : ''}
+          <button class="clp-btn danger" data-act="leave-apt">End Lease</button>
+        </div>` : ''}
+        <div class="clp-ledger" style="max-height:220px">
+          ${APARTMENTS.map((u) => {
+            const lm = landmarkForApartment(u.id);
+            return `<div class="clp-lrow" style="align-items:center;gap:6px">
+              <div style="flex:1"><div style="font-weight:700">${esc(u.building)} (${u.size})</div><div style="font-size:10px;color:#94a3b8">${lm ? `Plot ${lm.plotId} · ` : ''}${u.dailyRent} UC/day${u.hasGarage ? ' · Garage' : ''}</div></div>
+              ${lm ? `<button class="clp-btn alt" data-act="gps-landmark" data-arg="${lm.x}|${lm.z}|${lm.plotId}|${esc(lm.name)}" style="flex:0 0 38px;padding:5px 3px;font-size:9.5px">GPS</button><button class="clp-btn alt" data-act="call-auto" data-arg="${lm.x}|${lm.z}|${lm.plotId}|${esc(lm.name)}" style="flex:0 0 38px;padding:5px 3px;font-size:9.5px">Auto</button>` : ''}
+              <button class="clp-btn ${this.rentedUnitId === u.id ? 'alt' : ''}" data-act="rent-apt" data-arg="${u.id}" style="flex:0 0 46px;padding:5px 4px;font-size:9.5px" ${this.rentedUnitId ? 'disabled' : ''}>${this.rentedUnitId === u.id ? 'Yours' : 'Rent'}</button>
+            </div>`;
+          }).join('')}
         </div>`;
     } else if (this.app === 'police') {
       const isOfficer = s?.jobId === 'police';
+      const hq = CITY_LANDMARKS.find((l) => l.id === 'police_hq');
       body = `
         <div class="clp-head"><span class="clp-title">Police Desk</span><button class="clp-back" data-act="home">Home</button></div>
-        <div style="font-size:10.5px;color:#94a3b8">${isOfficer ? 'On-duty Police Officer ★ — claim & resolve cases.' : 'Report a stolen item or car.'}</div>
+        <div style="font-size:10.5px;color:${isOfficer ? '#5eead4' : '#94a3b8'}">${isOfficer ? 'On-duty Police Officer ★ — you can investigate & close cases.' : 'Report a stolen item or car. (Only Police Officers can investigate.)'}</div>
+        ${hq ? `<div class="clp-row"><button class="clp-btn alt" data-act="gps-landmark" data-arg="${hq.x}|${hq.z}|${hq.plotId}|Police HQ" style="padding:6px;font-size:11px">GPS to Police HQ (${hq.plotId})</button><button class="clp-btn alt" data-act="call-auto" data-arg="${hq.x}|${hq.z}|${hq.plotId}|Police HQ" style="flex:0 0 74px;padding:6px;font-size:11px">Auto</button></div>` : ''}
         <input id="clp-case-loc" class="clp-input" type="text" placeholder="Location (e.g. Main Street)" />
         <div class="clp-row"><input id="clp-case-det" class="clp-input" type="text" placeholder="What was stolen?" /><button class="clp-btn" data-act="file-case" style="flex:0 0 62px">Report</button></div>
-        <div class="clp-ledger" style="max-height:210px">
+        <div class="clp-ledger" style="max-height:190px">
           ${this.cases.map((c) => `<div class="clp-lrow" style="flex-direction:column;gap:4px">
             <div style="display:flex;justify-content:space-between"><b>${esc(c.id)} · ${esc(c.location)}</b><span style="color:#38bdf8;font-size:10px">${c.status}</span></div>
             <div style="font-size:10.5px;color:#cbd5e1">${esc(c.details)}</div>
-            ${c.status !== 'closed' ? `<button class="clp-btn alt" data-act="claim-case" data-arg="${c.id}" style="padding:4px 8px;font-size:10px">${c.status === 'open' ? 'Investigate' : 'Close Case'}</button>` : ''}
+            ${c.status !== 'closed' ? (isOfficer
+              ? `<button class="clp-btn alt" data-act="claim-case" data-arg="${c.id}" style="padding:4px 8px;font-size:10px">${c.status === 'open' ? 'Investigate' : 'Close Case'}</button>`
+              : `<div style="font-size:9.5px;color:#64748b">Police Officers only</div>`) : ''}
           </div>`).join('')}
         </div>`;
     } else if (this.app === 'gigs') {
@@ -583,6 +683,21 @@ export class PhoneUI {
           ${this.gigs.map((g) => `<div class="clp-lrow" style="align-items:center;gap:6px">
             <div style="flex:1"><div style="font-weight:700">${esc(g.title)}</div><div style="font-size:10px;color:#94a3b8">${esc(g.category)} · ${g.price} UC escrow · ${g.status}</div></div>
             <button class="clp-btn ${g.status === 'open' ? '' : 'alt'}" data-act="take-gig" data-arg="${g.id}" style="flex:0 0 56px;padding:5px 6px;font-size:10px" ${g.status !== 'open' ? 'disabled' : ''}>${g.status === 'open' ? 'Take' : 'Taken'}</button>
+          </div>`).join('')}
+        </div>`;
+    } else if (this.app === 'rides') {
+      const isDriver = canAcceptRide(s?.jobId);
+      body = `
+        <div class="clp-head"><span class="clp-title">Auto &amp; Taxi Dispatch</span><button class="clp-back" data-act="home">Home</button></div>
+        <div style="font-size:10.5px;color:${isDriver ? '#facc15' : '#94a3b8'}">${isDriver ? 'Driver Mode ON ★ — accept rides to see Plot # on your GPS.' : 'No teleport! Drive your car (GPS) or call an Auto from Home/Jobs.'}</div>
+        <div class="clp-ledger" style="max-height:280px">
+          ${this.rides.map((r) => `<div class="clp-lrow" style="flex-direction:column;gap:4px">
+            <div style="display:flex;justify-content:space-between;font-size:11px"><b>${esc(r.id)} · ${esc(r.passengerName)}</b><span style="color:#facc15;font-weight:700">${r.fare} UC</span></div>
+            <div style="font-size:10.5px;color:#cbd5e1">Pickup <b>Plot ${esc(r.pickupPlot)}</b> → Dest <b>Plot ${esc(r.destPlot)}</b> (${esc(r.destLabel)})</div>
+            <div style="font-size:10px;color:#94a3b8">${r.distanceM} m · ETA ~${r.etaSec}s · ${r.status}</div>
+            ${isDriver && r.status === 'waiting' ? `<button class="clp-btn" data-act="accept-ride" data-arg="${r.id}" style="padding:4px 8px;font-size:10px">Accept &amp; GPS to ${esc(r.pickupPlot)}</button>` : ''}
+            ${isDriver && r.status === 'accepted' ? `<button class="clp-btn" data-act="pickup-ride" data-arg="${r.id}" style="padding:4px 8px;font-size:10px">Picked Up → GPS to ${esc(r.destPlot)}</button>` : ''}
+            ${isDriver && r.status === 'picked_up' ? `<button class="clp-btn alt" data-act="finish-ride" data-arg="${r.id}" style="padding:4px 8px;font-size:10px">Drop Off (${r.fare} UC)</button>` : ''}
           </div>`).join('')}
         </div>`;
     }
