@@ -556,6 +556,47 @@ export class LifeBuildings {
         this.addBox(root, cx, cz, yaw, px, groundY + 1.08, pz, 0.85, 1.05, 0.85, shrubMat, false);
       }
 
+      // --- EXTRA LUXURY DECOR LAYERS ---
+      // 1. Half-height walnut wood-slat room divider (separating bedroom & living room)
+      for (let i = 0; i < 6; i++) {
+        this.addBox(root, cx, cz, yaw, 3.0, groundY + 1.25, -6.0 + i * 0.52, 0.12, 2.4, 0.16, walnutMat, true);
+      }
+
+      // 2. Dining nook (walnut table + 4 chairs + glowing pendant lamp)
+      this.addBox(root, cx, cz, yaw, 4.6, groundY + 0.42, 3.8, 2.2, 0.76, 1.4, walnutMat, true);
+      for (const [cxOff, czOff] of [[-0.65, -0.95], [0.65, -0.95], [-0.65, 0.95], [0.65, 0.95]] as const) {
+        this.addBox(root, cx, cz, yaw, 4.6 + cxOff, groundY + 0.28, 3.8 + czOff, 0.5, 0.48, 0.5, trimMat, true);
+      }
+      this.addBox(root, cx, cz, yaw, 4.6, groundY + 2.75, 3.8, 0.9, 0.14, 0.9, warmLight, false, false);
+      this.addBox(root, cx, cz, yaw, 4.6, groundY + 3.25, 3.8, 0.06, 0.9, 0.06, darkMat, false, false);
+
+      // 3. Kitchen backsplash & stainless range hood
+      this.addBox(root, cx, cz, yaw, 9.45, groundY + 1.42, 1.6, 0.12, 1.0, 4.2, creamMat, false);
+      this.addBox(root, cx, cz, yaw, 8.95, groundY + 2.38, 1.6, 0.72, 0.32, 1.1, steelMat, false);
+
+      // 4. Designer bookshelf with accent books beside the study desk
+      this.addBox(root, cx, cz, yaw, -9.85, groundY + 1.15, 1.4, 0.55, 2.2, 1.8, walnutMat, true);
+      const bookColors = ['#0284c7', '#dc2626', '#16a34a', '#d97706'];
+      bookColors.forEach((col, bi) => {
+        this.addBox(root, cx, cz, yaw, -9.62, groundY + 0.55 + bi * 0.48, 1.4, 0.24, 0.28, 1.35, this.trackMat(new THREE.MeshStandardMaterial({ color: col, roughness: 0.7 })), false);
+      });
+
+      // 5. En-suite bathroom corner (glass shower partition + vanity mirror + light)
+      this.addBox(root, cx, cz, yaw, -9.5, groundY + 1.25, -2.1, 2.0, 2.4, 0.08, railGlass, false, false);
+      this.addBox(root, cx, cz, yaw, -10.8, groundY + 0.52, -3.2, 0.75, 0.9, 1.6, stoneMat, true);
+      this.addBox(root, cx, cz, yaw, -11.2, groundY + 1.6, -3.2, 0.06, 1.1, 1.2, railGlass, false, false);
+      this.addBox(root, cx, cz, yaw, -11.18, groundY + 2.22, -3.2, 0.08, 0.1, 1.2, warmLight, false, false);
+
+      // 6. Sheer floor-to-ceiling curtains framing the front glass windows
+      for (const curX of [-doorW / 2 - 0.5, doorW / 2 + 0.5, -s.w / 2 + 1.1, s.w / 2 - 1.1]) {
+        this.addBox(root, cx, cz, yaw, curX, groundY + s.floorH / 2 - 0.1, s.d / 2 - 0.65, 0.85, s.floorH - 0.45, 0.14, linenMat, false, false);
+      }
+
+      // 7. Living room chandelier pendant fixture
+      this.addBox(root, cx, cz, yaw, 0.4, groundY + 2.95, -1.8, 1.9, 0.1, 1.9, goldMat, false, false);
+      this.addBox(root, cx, cz, yaw, 0.4, groundY + 2.9, -1.8, 1.6, 0.08, 1.6, warmLight, false, false);
+      this.addBox(root, cx, cz, yaw, 0.4, groundY + 3.4, -1.8, 0.08, 0.85, 0.08, darkMat, false, false);
+
       // --- MODERN COVERED CARPORT GARAGE (east side) ---
       const gx = s.w / 2 + 2.8;
       this.addBox(root, cx, cz, yaw, gx, groundY + 0.04, 0, 4.6, 0.08, 7.6, this.trackMat(new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.85 })), true, false);
