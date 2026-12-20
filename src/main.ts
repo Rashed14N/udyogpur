@@ -34,8 +34,10 @@ import { createPresenceTransport } from './net/presence';
 import { RemotePlayers } from './world/remotePlayers';
 import { LandmarkMarkers } from './world/landmarkSigns';
 import { WorkZone3D } from './world/workZone';
+import { HomeZone3D } from './world/homeZone';
+import { APARTMENTS } from './life/systems';
 import { jobById } from './life/jobs';
-import { landmarkForEmployer } from './life/landmarks';
+import { landmarkForApartment, landmarkForEmployer } from './life/landmarks';
 import { PhoneUI } from './ui/phone';
 import { LoginModal } from './ui/loginModal';
 import { Driving } from './vehicle/driving';
@@ -432,6 +434,8 @@ async function boot(): Promise<void> {
   const remotePlayers = new RemotePlayers(gfx.scene);
   const landmarks = new LandmarkMarkers(gfx.scene, curb);
   const workZone = new WorkZone3D(gfx.scene, curb);
+  const homeZone = new HomeZone3D(gfx.scene, curb);
+  let restingAtHome = false;
   let shiftPaying = false;
   const syncWorkZone = async () => {
     try {
@@ -481,6 +485,15 @@ async function boot(): Promise<void> {
     landmarks.setGpsTarget(tx, tz);
     gpsEl.style.display = 'block';
     hud.showToast(`GPS set: Plot ${plotId} · ${label} — drive your car or call Auto!`);
+  };
+  phone.onLeaseChange = (unitId) => {
+    if (!unitId) { homeZone.clear(); return; }
+    const unit = APARTMENTS.find((u) => u.id === unitId);
+    const lm = landmarkForApartment(unitId);
+    if (unit && lm) {
+      homeZone.setHome(lm.x, lm.z, `${unit.building} (${lm.plotId})`, unit.hasGarage);
+      hud.showToast(`Home ready at Plot ${lm.plotId} · ${unit.building}!`);
+    }
   };
   phone.onToast = (msg) => hud.showToast(msg);
   loginModal.onDone = () => {
@@ -1150,6 +1163,17 @@ async function boot(): Promise<void> {
         if (input.wasPressed('KeyE') && workZone.triggerBonusTask(player.feet.x, player.feet.z)) {
           hud.showToast('Task completed! +20% shift progress.');
         }
+        if (input.wasPressed('KeyR') && !restingAtHome && homeZone.isInside(player.feet.x, player.feet.z) && lifeBackend.restEnergy) {
+          restingAtHome = true;
+          lifeBackend.restEnergy()
+            .then((e) => hud.showToast(`Rested at home! Energy is now ${e}/100.`))
+            .catch(() => hud.showToast('Rest cooldown active — try again in a moment.'))
+            .finally(() => { restingAtHome = false; });
+        }
+        if (input.wasPressed('KeyC') && homeZone.isInside(player.feet.x, player.feet.z)) {
+          document.exitPointerLock?.();
+          phone.openApp('shop');
+        }
         if (input.wasPressed('KeyP')) { document.exitPointerLock?.(); void phone.toggle(); }
         if (input.wasPressed('KeyN')) openMap('key');
         if (input.wasPressed('KeyT')) openSky('key');
@@ -1171,6 +1195,17 @@ async function boot(): Promise<void> {
         if (input.wasPressed('KeyG')) openGarage('key');
         if (input.wasPressed('KeyE') && workZone.triggerBonusTask(player.feet.x, player.feet.z)) {
           hud.showToast('Task completed! +20% shift progress.');
+        }
+        if (input.wasPressed('KeyR') && !restingAtHome && homeZone.isInside(player.feet.x, player.feet.z) && lifeBackend.restEnergy) {
+          restingAtHome = true;
+          lifeBackend.restEnergy()
+            .then((e) => hud.showToast(`Rested at home! Energy is now ${e}/100.`))
+            .catch(() => hud.showToast('Rest cooldown active — try again in a moment.'))
+            .finally(() => { restingAtHome = false; });
+        }
+        if (input.wasPressed('KeyC') && homeZone.isInside(player.feet.x, player.feet.z)) {
+          document.exitPointerLock?.();
+          phone.openApp('shop');
         }
         if (input.wasPressed('KeyP')) { document.exitPointerLock?.(); void phone.toggle(); }
         if (input.wasPressed('KeyM')) {
@@ -1242,6 +1277,7 @@ async function boot(): Promise<void> {
       }
     }
     landmarks.update(elapsed);
+    homeZone.update(elapsed, feetNow.x, feetNow.z);
     if (!shiftPaying && workZone.update(dt, elapsed, feetNow.x, feetNow.z) && lifeBackend.completeShift) {
       shiftPaying = true;
       lifeBackend.completeShift()

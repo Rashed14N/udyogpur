@@ -119,6 +119,7 @@ export class PhoneUI {
   onToast: (text: string) => void = () => {};
   onAvatarChange: (look: AvatarLook) => void = () => {};
   onSetGps: (x: number, z: number, plotId: string, label: string) => void = () => {};
+  onLeaseChange: (unitId: string | null) => void = () => {};
   onClose: () => void = () => {};
   getPlayerPos: () => { x: number; z: number } = () => ({ x: 0, z: 0 });
 
@@ -334,11 +335,13 @@ export class PhoneUI {
           this.msg = { text: chk.code === 'has_home' ? 'Leave your current apartment first.' : 'Not enough bank balance.', err: true };
         } else {
           this.rentedUnitId = unit.id;
+          this.onLeaseChange(unit.id);
           this.msg = { text: `Booked ${unit.building} (${unit.size})! Deposit: ${chk.deposit} UC.`, err: false };
         }
         this.render();
       } else if (act === 'leave-apt') {
         this.rentedUnitId = null;
+        this.onLeaseChange(null);
         this.msg = { text: 'Lease ended. Unit is now open.', err: false };
         this.render();
       } else if (act === 'file-case') {
