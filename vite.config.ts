@@ -15,6 +15,7 @@ export default defineConfig({
       input: {
         main: resolve(import.meta.dirname, 'index.html'),
         analytics: resolve(import.meta.dirname, 'analytics.html'),
+        apartments: resolve(import.meta.dirname, 'apartments.html'),
       },
     },
   },

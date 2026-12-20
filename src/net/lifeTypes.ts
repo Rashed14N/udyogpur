@@ -73,5 +73,7 @@ export interface LifeBackend {
   quitJob?(): Promise<void>;
   completeShift?(): Promise<{ paid: number; xpGain: number }>;
   restEnergy?(): Promise<number>;
+  /** Takes rent out of the bank balance. Throws LifeError('funds') if it cannot be paid. */
+  payRent?(amount: number, ref: string): Promise<void>;
   subscribe(cb: () => void): () => void;
 }

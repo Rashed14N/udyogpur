@@ -6,7 +6,7 @@ import type { Builder } from './geometry';
 import type { Materials } from './materials';
 
 export interface Interactable {
-  kind: 'door' | 'product';
+  kind: 'door' | 'product' | 'home';
   prompt: () => string;
   activate: () => void;
 }
@@ -21,6 +21,9 @@ export class SlidingDoor {
   private openness = 0; // 0 closed … 1 fully open (eased)
   private progress = 0; // linear 0..1
   private holdOpen = false;
+  /** A locked door stays shut (apartment lobbies for non-residents); `lockedText` is its prompt. */
+  locked = false;
+  lockedText = '';
   private lastTarget = 0;
   /** Fires when the door starts opening (true) or closing (false). */
   onMove: ((opening: boolean, at: THREE.Vector3) => void) | null = null;
@@ -93,9 +96,9 @@ export class SlidingDoor {
     this.centerWorld = b.toWorld(centerX, 1.0, facadeZ);
     this.interactable = {
       kind: 'door',
-      prompt: () => t(this.holdOpen ? 'prompt.release' : 'prompt.hold', { label }),
+      prompt: () => (this.locked ? this.lockedText : t(this.holdOpen ? 'prompt.release' : 'prompt.hold', { label })),
       activate: () => {
-        this.holdOpen = !this.holdOpen;
+        if (!this.locked) this.holdOpen = !this.holdOpen;
       },
     };
     for (const m of this.meshes) m.userData.interactable = this.interactable;
@@ -106,7 +109,7 @@ export class SlidingDoor {
     const dx = player.x - this.centerWorld.x;
     const dz = player.z - this.centerWorld.z;
     const near = Math.hypot(dx, dz) < BUILDING.DOOR_AUTO_OPEN_RADIUS && Math.abs(player.y - this.centerWorld.y) < 2.2;
-    const target = this.holdOpen || near ? 1 : 0;
+    const target = !this.locked && (this.holdOpen || near) ? 1 : 0;
     if (target !== this.lastTarget) {
       this.lastTarget = target;
       this.onMove?.(target === 1, this.centerWorld);

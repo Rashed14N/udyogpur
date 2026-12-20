@@ -2,6 +2,7 @@ import { canSendChat, validateChatText, type ChatKind } from '../life/chat';
 import { getWorldClock } from '../life/clock';
 import { BUILD_OPTIONS, HAIR_COLORS, LIFE_CONFIG, SHIRT_COLORS, SKIN_TONES, type AvatarLook, type BodyBuild } from '../life/config';
 import { DAILY_FULL_RATE_BAND, ENERGY_MAX, JOBS, TOTAL_JOB_SLOTS, jobById, levelFromXp } from '../life/jobs';
+import { aptBuildingById, aptUnitById } from '../housing/aptCatalog';
 import { landmarkForApartment, landmarkForEmployer, CITY_LANDMARKS } from '../life/landmarks';
 import { SEEDED_RIDES, canAcceptRide, createRideRequest, type RideRequest } from '../life/rides';
 import { FREE_STARTER_IDS, WARDROBE_ITEMS, canBuyWardrobeItem, equipWardrobeItem, uniformsForJob, type EquippedOutfit } from '../life/wardrobe';
@@ -120,6 +121,22 @@ export class PhoneUI {
   onAvatarChange: (look: AvatarLook) => void = () => {};
   onSetGps: (x: number, z: number, plotId: string, label: string) => void = () => {};
   onLeaseChange: (unitId: string | null) => void = () => {};
+  private aptFilter = '';
+  /** The unit you rent now, or null. */
+  get leaseUnitId(): string | null { return this.rentedUnitId; }
+  /** Puts a saved lease back after a reload (no deposit, no toast). */
+  restoreLease(unitId: string | null): void {
+    this.rentedUnitId = unitId;
+    this.onLeaseChange(unitId);
+    if (this.isOpen) this.render();
+  }
+  /** Ends the lease from outside (evicted for unpaid rent). */
+  endLeaseNow(why: string): void {
+    this.rentedUnitId = null;
+    this.onLeaseChange(null);
+    this.msg = { text: why, err: true };
+    if (this.isOpen) this.render();
+  }
   onClose: () => void = () => {};
   getPlayerPos: () => { x: number; z: number } = () => ({ x: 0, z: 0 });
 
@@ -134,6 +151,10 @@ export class PhoneUI {
     this.root.addEventListener('click', (e) => void this.handleClick(e));
     this.root.addEventListener('change', (e) => {
       const el = e.target as HTMLElement;
+      if (el.id === 'clp-apt-filter' && el instanceof HTMLSelectElement) {
+        this.aptFilter = el.value;
+        this.render();
+      }
       if (el.id === 'clp-job-cat' && el instanceof HTMLSelectElement) {
         this.jobFilterCat = el.value;
         this.render();
@@ -327,6 +348,13 @@ export class PhoneUI {
           this.msg = { text: 'Outfit updated!', err: false };
           this.render();
         }
+      } else if (act === 'view-apt-3d') {
+        const unit = APARTMENTS.find((u) => u.id === arg);
+        if (unit) {
+          const gen = aptUnitById(unit.id);
+          const b = gen ? aptBuildingById(gen.buildingId) : undefined;
+          window.open(`/apartments.html?type=${b?.typeId ?? 'glass-3'}&floor=${unit.floor}${gen ? `&unit=${gen.planId}` : ''}`, '_blank');
+        }
       } else if (act === 'rent-apt') {
         const unit = APARTMENTS.find((u) => u.id === arg);
         if (!unit) return;
@@ -334,9 +362,15 @@ export class PhoneUI {
         if (!chk.ok) {
           this.msg = { text: chk.code === 'has_home' ? 'Leave your current apartment first.' : 'Not enough bank balance.', err: true };
         } else {
+          // The first day is paid now; every new game day after that is collected from the bank.
+          try { await this.backend.payRent?.(unit.dailyRent, `rent:${unit.id}`); } catch {
+            this.msg = { text: 'Not enough bank balance for the first day.', err: true };
+            this.render();
+            return;
+          }
           this.rentedUnitId = unit.id;
           this.onLeaseChange(unit.id);
-          this.msg = { text: `Booked ${unit.building} (${unit.size})! Deposit: ${chk.deposit} UC.`, err: false };
+          this.msg = { text: `Booked ${unit.building} (${unit.size})! ${unit.dailyRent} UC/day, first day paid.`, err: false };
         }
         this.render();
       } else if (act === 'leave-apt') {
@@ -651,11 +685,16 @@ export class PhoneUI {
           <button class="clp-btn danger" data-act="leave-apt">End Lease</button>
         </div>` : ''}
         <div class="clp-ledger" style="max-height:220px">
-          ${APARTMENTS.map((u) => {
+          <select id="clp-apt-filter" class="clp-input" style="margin-bottom:4px">
+            <option value="">All buildings (${APARTMENTS.length} flats)</option>
+            ${[...new Set(APARTMENTS.map((u) => u.building))].map((n) => `<option value="${esc(n)}" ${this.aptFilter === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}
+          </select>
+          ${APARTMENTS.filter((u) => !this.aptFilter || u.building === this.aptFilter || u.id === this.rentedUnitId).map((u) => {
             const lm = landmarkForApartment(u.id);
             return `<div class="clp-lrow" style="align-items:center;gap:6px">
               <div style="flex:1"><div style="font-weight:700">${esc(u.building)} (${u.size})</div><div style="font-size:10px;color:#94a3b8">${lm ? `Plot ${lm.plotId} · ` : ''}${u.dailyRent} UC/day${u.hasGarage ? ' · Garage' : ''}</div></div>
               ${lm ? `<button class="clp-btn alt" data-act="gps-landmark" data-arg="${lm.x}|${lm.z}|${lm.plotId}|${esc(lm.name)}" style="flex:0 0 38px;padding:5px 3px;font-size:9.5px">GPS</button><button class="clp-btn alt" data-act="call-auto" data-arg="${lm.x}|${lm.z}|${lm.plotId}|${esc(lm.name)}" style="flex:0 0 38px;padding:5px 3px;font-size:9.5px">Auto</button>` : ''}
+              <button class="clp-btn alt" data-act="view-apt-3d" data-arg="${u.id}" style="flex:0 0 34px;padding:5px 3px;font-size:9.5px">3D</button>
               <button class="clp-btn ${this.rentedUnitId === u.id ? 'alt' : ''}" data-act="rent-apt" data-arg="${u.id}" style="flex:0 0 46px;padding:5px 4px;font-size:9.5px" ${this.rentedUnitId ? 'disabled' : ''}>${this.rentedUnitId === u.id ? 'Yours' : 'Rent'}</button>
             </div>`;
           }).join('')}

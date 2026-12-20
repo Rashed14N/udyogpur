@@ -278,6 +278,15 @@ export class LocalLifeBackend implements LifeBackend {
     return { paid, xpGain };
   }
 
+  async payRent(amount: number, ref: string): Promise<void> {
+    const w = this.requireWallet();
+    const a = Math.max(0, Math.floor(amount));
+    if (w.bank < a) throw new LifeError('funds', 'Not enough in the bank for rent.');
+    w.bank -= a;
+    this.pushLedger(this.db.userId, { bucket: 'bank', amount: -a, balanceAfter: w.bank, kind: 'withdraw', ref });
+    this.notify();
+  }
+
   async restEnergy(): Promise<number> {
     this.requireWallet();
     if (!this.db.progress) this.db.progress = {};

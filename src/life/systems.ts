@@ -3,6 +3,8 @@
  * pure rules and seeded city data. Shared by Phone UI, backends, and unit tests.
  */
 
+import { APT_UNITS } from '../housing/aptCatalog';
+
 // =============================================================================
 // Stage 5: Apartments & Daily Rent
 // =============================================================================
@@ -12,15 +14,21 @@ export interface ApartmentUnit {
   floor: number;
   dailyRent: number;
   hasGarage: boolean;
-  size: 'Studio' | '1BR' | '2BR';
+  size: 'Studio' | '1BR' | '2BR' | '3BR' | 'Penthouse';
 }
 
-export const APARTMENTS: readonly ApartmentUnit[] = [
+const LEGACY_APARTMENTS: readonly ApartmentUnit[] = [
   { id: 'apt-r101', building: 'Riverside Flats', floor: 1, dailyRent: 45, hasGarage: false, size: 'Studio' },
   { id: 'apt-r204', building: 'Riverside Flats', floor: 2, dailyRent: 75, hasGarage: true, size: '1BR' },
   { id: 'apt-o102', building: 'Old Town Court', floor: 1, dailyRent: 40, hasGarage: false, size: 'Studio' },
   { id: 'apt-s401', building: 'Skyline Residences', floor: 4, dailyRent: 140, hasGarage: true, size: '2BR' },
   { id: 'apt-g105', building: 'Green Meadows Apt', floor: 1, dailyRent: 55, hasGarage: true, size: '1BR' },
+];
+
+/** The five classic flats first (ids and prices unchanged), then every flat of the 20 walk-in buildings. */
+export const APARTMENTS: readonly ApartmentUnit[] = [
+  ...LEGACY_APARTMENTS,
+  ...APT_UNITS.map((u): ApartmentUnit => ({ id: u.id, building: u.building, floor: u.floor, dailyRent: u.dailyRent, hasGarage: u.hasGarage, size: u.size as ApartmentUnit['size'] })),
 ];
 
 export const apartmentDeposit = (dailyRent: number): number => dailyRent * 2;
