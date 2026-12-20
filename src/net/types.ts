@@ -5,7 +5,10 @@
  */
 import type { AgreementSnapshot } from '../economy/agreement';
 import type { Space } from '../economy/catalog';
+import type { FloorPlan, RoomSpec } from '../economy/rooms';
 import type { StatementFilter, StatementPage } from '../economy/statement';
+
+export type { FloorPlan, RoomSpec };
 
 export interface Startup {
   id: string;
@@ -69,6 +72,8 @@ export interface PublicState {
   services: ServiceBooking[];
   /** Plots whose type was chosen; every other plot shows the default type. */
   designs: PlotDesign[];
+  /** Saved room plans, one per planned floor. */
+  plans: FloorPlan[];
   today: string;
 }
 
@@ -105,9 +110,13 @@ export type ErrorCode =
   | 'already_claimed'
   | 'locked'
   | 'floors'
+  | 'too_many'
+  | 'too_big'
+  | 'no_fit'
+  | 'no_washroom'
   | 'offline';
 
-export const ERROR_CODES: readonly ErrorCode[] = ['no_startup', 'has_startup', 'taken', 'has_space', 'no_space', 'funds', 'signature', 'bad_input', 'reserved', 'already_claimed', 'locked', 'floors', 'offline'];
+export const ERROR_CODES: readonly ErrorCode[] = ['no_startup', 'has_startup', 'taken', 'has_space', 'no_space', 'funds', 'signature', 'bad_input', 'reserved', 'already_claimed', 'locked', 'floors', 'too_many', 'too_big', 'no_fit', 'no_washroom', 'offline'];
 
 export class BackendError extends Error {
   constructor(readonly code: ErrorCode, message: string = code) {
@@ -128,6 +137,8 @@ export interface Backend {
   endBooking(): Promise<void>;
   /** The only tenant of a plot picks its building type, paying (or getting back) the difference. */
   chooseBuildingType(plotId: string, typeId: string): Promise<void>;
+  /** A tenant of that floor designs its rooms, paying for rooms new or changed in kind or size. */
+  saveFloorPlan(plotId: string, floor: number, rooms: RoomSpec[]): Promise<void>;
   buyItem(itemId: string, qty: number): Promise<void>;
   bookService(serviceId: string, day: string, slot: number): Promise<void>;
   /** The visitor's whole ledger, filtered and paged (the Bank's statement). */

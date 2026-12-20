@@ -7,6 +7,8 @@ import { STORES } from '../config/storesConfig';
 import type { AgreementSnapshot } from '../economy/agreement';
 import { LIMITS, MAX_QTY, PRICES, SERVICE_DAYS, SERVICE_SLOTS, TERMS, bookingCost, isSpace, itemById, spaceFloor, type Space } from '../economy/catalog';
 import { DEFAULT_TYPE_ID, MAIN_STREET_SHELL, quoteTypeChange, typeById, type BuildingType } from '../economy/buildingTypes';
+import { planFee, validatePlan, type FloorPlan, type PlanIssue, type RoomSpec } from '../economy/rooms';
+import { packFloor, usableArea } from '../economy/roomPacker';
 import { statementPage, type StatementFilter, type StatementPage } from '../economy/statement';
 import { addDays, addMonths, dhakaToday } from '../economy/time';
 import { BackendError, sameName, type Backend, type Booking, type LedgerEntry, type MyState, type Order, type PublicState, type RegisterInput, type ServiceBooking, type Startup } from './types';
@@ -36,6 +38,8 @@ class World {
   services: ServiceBooking[] = [];
   /** plot id → chosen building type id. */
   designs = new Map<string, string>();
+  /** `${plotId}#${floor}` → that floor's rooms. */
+  plans = new Map<string, FloorPlan>();
   seq = 0;
   ids = 0;
   readonly reserved = new Set(reservedPlotIds());
@@ -65,6 +69,7 @@ class World {
   /** A plot with nobody on it goes back to the default type. */
   clearEmptyDesigns(): void {
     for (const id of [...this.designs.keys()]) if (!this.bookings.some((b) => b.active && b.plotId === id)) this.designs.delete(id);
+    for (const [key, p] of [...this.plans]) if (!this.bookings.some((b) => b.active && b.plotId === p.plotId)) this.plans.delete(key);
   }
 
   /** Ends bookings whose last day has passed and returns their deposits (once). */
@@ -82,6 +87,8 @@ class World {
     if (any) this.changed();
   }
 }
+
+const PLAN_ISSUE_CODE: Record<PlanIssue, 'too_many' | 'too_big' | 'no_washroom' | 'bad_input'> = { count: 'too_many', area: 'too_big', washroom: 'no_washroom', kind: 'bad_input', size: 'bad_input' };
 
 const delay = () => new Promise<void>((r) => setTimeout(r, 0));
 
@@ -156,6 +163,7 @@ export class LocalBackend implements Backend {
       orders: this.world.orders.map(strip),
       services: [...this.world.services],
       designs: [...this.world.designs].map(([plotId, typeId]) => ({ plotId, typeId })),
+      plans: [...this.world.plans.values()].map((p) => ({ plotId: p.plotId, floor: p.floor, rooms: p.rooms.map((r) => ({ ...r })) })),
       today: this.world.today(),
     };
   }
@@ -286,6 +294,31 @@ export class LocalBackend implements Backend {
     b.rent = q.newRent;
     b.deposit = q.newDeposit;
     this.world.designs.set(plot.id, to.id);
+    for (const [key, p] of [...this.world.plans]) if (p.plotId === plot.id) this.world.plans.delete(key);
+    this.world.changed();
+  }
+
+  async saveFloorPlan(plotId: string, floor: number, rooms: RoomSpec[]): Promise<void> {
+    await delay();
+    this.world.settle();
+    this.needStartup();
+    const plot = plotById(plotId);
+    const mine = this.world.bookings.find((x) => x.active && x.owner === this.userId && x.plotId === plotId);
+    if (!plot || plot.street || !mine || !Number.isInteger(floor) || floor < 0) throw new BackendError('no_space');
+    const type = this.world.typeOf(plot);
+    if (floor >= type.floors || (mine.space !== 'whole' && spaceFloor(mine.space) !== floor)) throw new BackendError('no_space');
+    if (!Array.isArray(rooms)) throw new BackendError('bad_input');
+    const list = rooms.map((r) => ({ kind: r.kind, size: r.size }));
+    const issue = validatePlan(list, usableArea(type));
+    if (issue) throw new BackendError(PLAN_ISSUE_CODE[issue]);
+    if (!packFloor(type, floor, list).ok) throw new BackendError('no_fit');
+    const key = `${plot.id}#${floor}`;
+    const fee = planFee(this.world.plans.get(key)?.rooms ?? [], list);
+    const w = this.world.wallets.get(this.userId)!;
+    if (w.balance < fee) throw new BackendError('funds');
+    if (fee > 0) this.world.pay(this.userId, -fee, 'build', `fitout:${plot.id}:${floor}`);
+    if (list.length === 0) this.world.plans.delete(key);
+    else this.world.plans.set(key, { plotId: plot.id, floor, rooms: list });
     this.world.changed();
   }
 

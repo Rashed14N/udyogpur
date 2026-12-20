@@ -91,6 +91,7 @@ export class SupabaseBackend implements Backend {
       orders: (orders.data as Row[]).map((r) => ({ id: str(r.id), startupId: str(r.startup_id), itemId: str(r.item_id), qty: Number(r.qty), price: Number(r.price), createdAt: str(r.created_at) })),
       services: (services.data as Row[]).map((r) => ({ serviceId: str(r.service_id), day: str(r.day), slot: Number(r.slot), startupId: str(r.startup_id) })),
       designs: (designs.data as Row[]).map((r) => ({ plotId: str(r.plot_id), typeId: str(r.type_id) })),
+      plans: [], // Task 4 reads floor_plans here
       today,
     };
   }
@@ -141,6 +142,11 @@ export class SupabaseBackend implements Backend {
 
   async chooseBuildingType(plotId: string, typeId: string): Promise<void> {
     await this.rpc('choose_building_type', { p_plot: plotId, p_type: typeId });
+  }
+
+  /** Task 4 replaces this with the save_floor_plan call. */
+  async saveFloorPlan(): Promise<void> {
+    throw new BackendError('offline');
   }
 
   async buyItem(itemId: string, qty: number): Promise<void> {

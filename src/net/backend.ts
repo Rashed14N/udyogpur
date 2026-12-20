@@ -24,6 +24,7 @@ class OfflineBackend implements Backend {
   renewBooking = async () => this.no();
   endBooking = async () => this.no();
   chooseBuildingType = async () => this.no();
+  saveFloorPlan = async () => this.no();
   buyItem = async () => this.no();
   bookService = async () => this.no();
   statement = async () => this.no();

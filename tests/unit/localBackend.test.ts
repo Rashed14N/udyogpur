@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { LocalBackend, reservedPlotIds } from '../../src/net/localBackend';
 import { BackendError } from '../../src/net/types';
-import { PRICES } from '../../src/economy/catalog';
+import { PLOTS } from '../../src/config/cityPlan';
+import { PRICES, itemById } from '../../src/economy/catalog';
 import { DEFAULT_TYPE_ID, quoteTypeChange, typeById } from '../../src/economy/buildingTypes';
+import { ROOM_FEE, type RoomSpec } from '../../src/economy/rooms';
+import { usableArea } from '../../src/economy/roomPacker';
 import { addDays, dhakaToday } from '../../src/economy/time';
 
 const reg = (name: string, founder: string) => ({ nameEn: name, nameBn: '', sector: 'tech', founder, colour: '#3366cc', monogram: name[0] });
@@ -300,6 +303,142 @@ describe('LocalBackend (the same rules as the database)', () => {
       const results = await Promise.all([code(a.chooseBuildingType('N-11', 'glass-3')), code(a.chooseBuildingType('N-11', 'glass-3'))]);
       expect(results.sort()).toEqual(['bad_input', 'ok']);
       expect(before - (await a.me()).balance).toBe(q.total);
+    });
+  });
+  describe('floor plans', () => {
+    const room = (kind: RoomSpec['kind'], size: RoomSpec['size'] = 'S'): RoomSpec => ({ kind, size });
+    const three = [room('open-office'), room('meeting'), room('pantry')];
+    const book = (b: LocalBackend, plotId: string, space: 'whole' | `floor:${number}`, name: string) => b.bookSpace({ plotId, space, months: 1, signedName: name });
+    const builds = async (b: LocalBackend) => (await b.me()).ledger.filter((l) => l.kind === 'build');
+
+    it('saves a plan, charges 150 per room and publishes it', async () => {
+      const { a } = await city();
+      await book(a, 'N-01', 'floor:0', 'Asha Rahman');
+      const before = (await a.me()).balance;
+      await a.saveFloorPlan('N-01', 0, three);
+      expect(before - (await a.me()).balance).toBe(3 * ROOM_FEE);
+      const rows = await builds(a);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ amount: -450, ref: 'fitout:N-01:0' });
+      expect((await a.publicState()).plans).toEqual([{ plotId: 'N-01', floor: 0, rooms: three }]);
+    });
+
+    it('re-saving the same plan, or the same rooms reordered, charges nothing and adds no ledger row', async () => {
+      const { a } = await city();
+      await book(a, 'N-01', 'floor:0', 'Asha Rahman');
+      await a.saveFloorPlan('N-01', 0, three);
+      const bal = (await a.me()).balance;
+      await a.saveFloorPlan('N-01', 0, three);
+      await a.saveFloorPlan('N-01', 0, [...three].reverse());
+      expect((await a.me()).balance).toBe(bal);
+      expect(await builds(a)).toHaveLength(1);
+    });
+
+    it("changing one room's size charges 150", async () => {
+      const { a } = await city();
+      await book(a, 'N-01', 'floor:0', 'Asha Rahman');
+      await a.saveFloorPlan('N-01', 0, three);
+      const bal = (await a.me()).balance;
+      await a.saveFloorPlan('N-01', 0, [room('open-office', 'M'), three[1], three[2]]);
+      expect(bal - (await a.me()).balance).toBe(ROOM_FEE);
+    });
+
+    it('an empty plan clears the floor and costs nothing', async () => {
+      const { a } = await city();
+      await book(a, 'N-01', 'floor:0', 'Asha Rahman');
+      await a.saveFloorPlan('N-01', 0, three);
+      const bal = (await a.me()).balance;
+      await a.saveFloorPlan('N-01', 0, []);
+      expect((await a.me()).balance).toBe(bal);
+      expect((await a.publicState()).plans).toEqual([]);
+    });
+
+    it('refuses with the right code', async () => {
+      const { a } = await city();
+      await book(a, 'N-01', 'floor:0', 'Asha Rahman');
+      const area = usableArea(typeById(DEFAULT_TYPE_ID)!);
+      expect(area).toBeLessThan(12 * 24);
+      const save = (rooms: RoomSpec[]) => code(a.saveFloorPlan('N-01', 0, rooms));
+      expect(await save(Array.from({ length: 13 }, () => room('washroom')))).toBe('too_many');
+      expect(await save(Array.from({ length: 12 }, () => room('washroom', 'L')))).toBe('too_big');
+      expect(await save(Array.from({ length: 7 }, () => room('pantry')))).toBe('no_washroom');
+      expect(await save([{ kind: 'dungeon' as never, size: 'S' }])).toBe('bad_input');
+      expect(await save([{ kind: 'pantry', size: 'XL' as never }])).toBe('bad_input');
+      expect(await save(Array.from({ length: 4 }, () => room('open-office', 'L')))).toBe('no_fit');
+      expect((await a.publicState()).plans).toEqual([]);
+    });
+
+    it('leaves the plan and balance alone when one coin short', async () => {
+      const { a } = await city();
+      await book(a, 'N-01', 'floor:0', 'Asha Rahman');
+      // The catalog's prices are multiples of 10, so spend down to somewhere in [300, 450): short of three rooms.
+      const items = ['desk', 'chair', 'router', 'plant'].map((id) => itemById(id)!).sort((x, y) => y.price - x.price);
+      for (;;) {
+        const bal = (await a.me()).balance;
+        if (bal < 3 * ROOM_FEE) break;
+        await a.buyItem(items.find((it) => it.price <= bal - 2 * ROOM_FEE)!.id, 1);
+      }
+      const before = await a.me();
+      expect(before.balance).toBeLessThan(3 * ROOM_FEE);
+      expect(before.balance).toBeGreaterThanOrEqual(2 * ROOM_FEE);
+      expect(await code(a.saveFloorPlan('N-01', 0, three))).toBe('funds');
+      const after = await a.me();
+      expect(after.balance).toBe(before.balance);
+      expect(after.ledger.length).toBe(before.ledger.length);
+      expect((await a.publicState()).plans).toEqual([]);
+      await a.saveFloorPlan('N-01', 0, three.slice(0, 2));
+      expect((await a.publicState()).plans).toHaveLength(1);
+    });
+
+    it('refuses a floor the visitor does not rent', async () => {
+      const { a, b } = await city();
+      await book(a, 'N-01', 'floor:0', 'Asha Rahman');
+      const before = (await a.me()).balance;
+      expect(await code(a.saveFloorPlan('N-01', 1, three))).toBe('no_space');
+      expect(await code(b.saveFloorPlan('N-01', 0, three))).toBe('no_space');
+      expect(await code(a.saveFloorPlan('N-01', 5, three))).toBe('no_space');
+      expect(await code(a.saveFloorPlan('N-99', 0, three))).toBe('no_space');
+      expect((await a.me()).balance).toBe(before);
+      expect((await a.publicState()).plans).toEqual([]);
+    });
+
+    it('refuses a tenant with no startup and Main Street shells', async () => {
+      const { a } = await city();
+      const nobody = a.asUser('zed');
+      expect(await code(nobody.saveFloorPlan('N-01', 0, three))).toBe('no_startup');
+      const street = PLOTS.find((p) => p.street && !p.storeId)!;
+      expect(await code(a.saveFloorPlan(street.id, 0, three))).toBe('no_space');
+    });
+
+    it('a whole-building tenant can plan any floor', async () => {
+      const { a } = await city();
+      await book(a, 'N-01', 'whole', 'Asha Rahman');
+      expect(await code(a.saveFloorPlan('N-01', 0, [room('pantry')]))).toBe('ok');
+      expect(await code(a.saveFloorPlan('N-01', 1, [room('lounge')]))).toBe('ok');
+      expect((await a.publicState()).plans).toHaveLength(2);
+    });
+
+    it("changing the building type clears the plot's plans", async () => {
+      const { a } = await city();
+      await book(a, 'N-01', 'whole', 'Asha Rahman');
+      await a.saveFloorPlan('N-01', 0, three);
+      await a.saveFloorPlan('N-01', 1, three);
+      await a.chooseBuildingType('N-01', 'glass-3');
+      expect((await a.publicState()).plans).toEqual([]);
+    });
+
+    it('ending a booking, or letting it expire, removes the plans', async () => {
+      const { a, b } = await city();
+      await book(a, 'N-01', 'floor:0', 'Asha Rahman');
+      await a.saveFloorPlan('N-01', 0, three);
+      await a.endBooking();
+      expect((await a.publicState()).plans).toEqual([]);
+      let t = Date.now();
+      a.setClock(() => t);
+      await book(b, 'N-02', 'floor:0', 'Bilal Khan');
+      await b.saveFloorPlan('N-02', 0, three);
+      t += 40 * 86400000;
+      expect((await b.publicState()).plans).toEqual([]);
     });
   });
 });
