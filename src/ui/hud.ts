@@ -76,6 +76,7 @@ export class Hud {
   onTouchMenu: () => void = () => {};
   onMap: () => void = () => {};
   onSky: () => void = () => {};
+  onGarage: () => void = () => {};
   /** Short tap on the look pad (touch): screen coordinates. */
   onTouchTap: (x: number, y: number) => void = () => {};
 
@@ -102,6 +103,7 @@ export class Hud {
     $('enter-btn').addEventListener('click', () => this.onEnter());
     for (const id of ['map-btn', 'menu-map', 't-map']) $(id).addEventListener('click', () => this.onMap());
     for (const id of ['sky-btn', 'menu-sky', 't-sky']) $(id).addEventListener('click', () => this.onSky());
+    for (const id of ['garage-btn', 'menu-garage', 't-garage']) $(id).addEventListener('click', () => this.onGarage());
     if (input.touch) $('enter-btn').dataset.i18n = 'menu.enterTouch';
     for (const b of document.querySelectorAll<HTMLButtonElement>('[data-lang]')) {
       b.addEventListener('click', () => setLang(b.dataset.lang as Lang));

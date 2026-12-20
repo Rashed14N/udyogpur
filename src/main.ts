@@ -18,16 +18,19 @@ import { Analytics } from './analytics/analytics';
 import { cacheForOffline, setupPwa } from './pwa';
 import { Sound, type Surface } from './audio/sound';
 import { Cart, findProduct, parsePrice } from './commerce/cart';
-import { Graphics } from './core/graphics';
+import { Graphics, WALK_VIEW } from './core/graphics';
 import { detectGpu } from './core/gpu';
 import { Input } from './core/input';
-import { applyDom, itemsText, lang, onLang, pick, setLang, t, type StrKey } from './i18n/i18n';
+import { applyDom, itemsText, lang, num, onLang, pick, setLang, t, type StrKey } from './i18n/i18n';
 import { Physics, preloadRapier } from './core/physics';
 import { PlayerController } from './player/controller';
 import { setBrandAnisotropy } from './textures/brandTextures';
 import { setMaxAnisotropy, setTextureScale } from './textures/procedural';
 import { Hud, hideLoading, loadSettings, setLoading, type Settings } from './ui/hud';
 import { CartPanel } from './ui/cartPanel';
+import { GaragePanel } from './ui/garage';
+import { Driving } from './vehicle/driving';
+import type { CarSpec } from './config/cars';
 import { CityMap, MiniMap } from './ui/cityMap';
 import { PlaceCard, pickName, type Pick } from './ui/placeCard';
 import { SkyView } from './ui/skyView';
@@ -45,7 +48,7 @@ import { ProductDisplay } from './world/products';
 import { blinkServerLights } from './world/rooms3d';
 import { Street } from './world/street';
 
-type Mode = 'menu' | 'playing' | 'inspecting' | 'cart' | 'map' | 'sky' | 'centre';
+type Mode = 'menu' | 'playing' | 'inspecting' | 'cart' | 'map' | 'sky' | 'centre' | 'garage';
 
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
@@ -213,12 +216,25 @@ async function boot(): Promise<void> {
 
   // ------------------------------------------------------------- state ---
   let mode: Mode = 'menu';
+  const driving = new Driving(physics, gfx.scene);
+  const driveHud = document.getElementById('drive-hud')!;
+  const driveTouch = document.getElementById('drive-touch')!;
+  const syncDriveUi = () => {
+    const show = driving.driving && mode === 'playing';
+    driveHud.classList.toggle('hidden', !show);
+    driveTouch.classList.toggle('hidden', !show || !input.touch);
+    if (show && input.touch) document.getElementById('touch-ui')!.classList.add('hidden');
+  };
   const setMode = (m: Mode) => {
     mode = m;
     input.enabled = m === 'playing';
     hud.showMenu(m === 'menu');
-    if (m === 'inspecting' || m === 'cart' || m === 'map' || m === 'sky' || m === 'centre') hud.showHud(false);
-    if (m !== 'playing') player.stopAuto();
+    if (m === 'inspecting' || m === 'cart' || m === 'map' || m === 'sky' || m === 'centre' || m === 'garage') hud.showHud(false);
+    if (m !== 'playing') {
+      player.stopAuto();
+      sound.setEngine(false, 'petrol', 0, 0, 0);
+    }
+    syncDriveUi();
     sound.setDucked(m !== 'playing');
     input.clearPressed();
   };
@@ -242,6 +258,12 @@ async function boot(): Promise<void> {
   const teleport = (key: string) => {
     const tp = teleports[key];
     if (!tp) return;
+    if (driving.driving) {
+      driving.exit(player);
+      driving.releaseCamera(gfx.camera, WALK_VIEW.fov);
+      sound.setEngine(false, 'petrol', 0, 0, 0);
+      syncDriveUi();
+    }
     if (tp.shop !== undefined) streamer.ensure(tp.shop); // the shop may not be built yet
     player.teleport(tp.pos, tp.yaw);
     hud.showToast(t('toast.teleported', { place: t(tp.label) }));
@@ -295,7 +317,7 @@ async function boot(): Promise<void> {
   placeCard.onClose = () => selectPick(null, 'map');
 
   const openMap = (source: 'key' | 'hud' | 'menu' | 'sky') => {
-    if (mode === 'map' || mode === 'cart' || mode === 'inspecting' || mode === 'centre') return;
+    if (mode === 'map' || mode === 'cart' || mode === 'inspecting' || mode === 'centre' || mode === 'garage') return;
     if (mode === 'sky') sky.hide();
     setMode('map');
     input.unlock();
@@ -311,7 +333,7 @@ async function boot(): Promise<void> {
   };
 
   const openSky = (source: 'key' | 'hud' | 'menu' | 'map') => {
-    if (mode === 'sky' || mode === 'cart' || mode === 'inspecting' || mode === 'centre') return;
+    if (mode === 'sky' || mode === 'cart' || mode === 'inspecting' || mode === 'centre' || mode === 'garage') return;
     const fromMap = mode === 'map';
     setMode('sky');
     input.unlock();
@@ -340,6 +362,12 @@ async function boot(): Promise<void> {
 
   /** Take the visitor to a plot or a spot picked on the map or in the sky view. */
   const goTo = (p: Pick) => {
+    if (driving.driving) {
+      driving.exit(player);
+      driving.releaseCamera(gfx.camera, WALK_VIEW.fov);
+      sound.setEngine(false, 'petrol', 0, 0, 0);
+      syncDriveUi();
+    }
     let x: number;
     let y = 0.4; // dropped from a little above the ground: always clear of pavement and pads
     let z: number;
@@ -439,6 +467,120 @@ async function boot(): Promise<void> {
       .catch(() => hud.showToast(link));
   };
 
+  // ------------------------------------------------------- Garage & Cars ---
+  const garage = new GaragePanel();
+  driving.onImpact = (strength) => {
+    driving.bump(strength);
+    sound.crash(strength);
+  };
+  const enterCar = () => {
+    if (!driving.exists || driving.driving) return;
+    driving.enter(player);
+    syncDriveUi();
+    const spec = driving.spec!;
+    hud.showToast(t('car.enter', { name: pick(spec.en, spec.bn) }));
+    sound.ui('click');
+    analytics.track('car_drive', { car: spec.id });
+  };
+  const exitCar = () => {
+    if (!driving.driving) return;
+    driving.exit(player);
+    driving.releaseCamera(gfx.camera, WALK_VIEW.fov);
+    sound.setEngine(false, 'petrol', 0, 0, 0);
+    syncDriveUi();
+    sound.ui('click');
+  };
+  const summonCar = (spec: CarSpec, colour: string) => {
+    const feet = player.feet.clone();
+    if (inCivic(feet.x, feet.z) || buildings.some((b) => b.floorAt(feet) !== null)) {
+      hud.showToast(t('car.indoor'));
+      resume(false);
+      return;
+    }
+    const yaw = player.yaw;
+    const fx = -Math.sin(yaw);
+    const fz = -Math.cos(yaw);
+    const rx = Math.cos(yaw);
+    const rz = -Math.sin(yaw);
+    const candidates = [
+      new THREE.Vector3(feet.x + fx * 3.8, Math.max(0.05, feet.y), feet.z + fz * 3.8),
+      new THREE.Vector3(feet.x, Math.max(0.05, feet.y), feet.z),
+      new THREE.Vector3(feet.x + rx * 3.5, Math.max(0.05, feet.y), feet.z + rz * 3.5),
+      new THREE.Vector3(feet.x - rx * 3.5, Math.max(0.05, feet.y), feet.z - rz * 3.5),
+      new THREE.Vector3(feet.x - fx * 3.8, Math.max(0.05, feet.y), feet.z - fz * 3.8),
+    ];
+    let spot: THREE.Vector3 | null = null;
+    for (const c of candidates) {
+      if (driving.fits(spec, c, yaw)) {
+        spot = c;
+        break;
+      }
+    }
+    if (!spot) {
+      hud.showToast(t('car.noRoom'));
+      resume(false);
+      return;
+    }
+    driving.place(spec, colour, spot, yaw);
+    driving.enter(player);
+    analytics.track('car_spawn', { car: spec.id });
+    hud.showToast(t('car.enter', { name: pick(spec.en, spec.bn) }));
+    sound.ui('teleport');
+    resume(false);
+    syncDriveUi();
+  };
+  const openGarage = (source: 'key' | 'hud' | 'menu') => {
+    if (mode === 'garage' || mode === 'cart' || mode === 'inspecting' || mode === 'centre' || mode === 'map' || mode === 'sky') return;
+    setMode('garage');
+    input.unlock();
+    garage.open(driving.exists);
+    sound.ui('open');
+    analytics.track('garage_open', { source });
+  };
+  garage.onClose = (viaEscape) => {
+    sound.ui('close');
+    resume(viaEscape);
+  };
+  garage.onDrive = (spec, colour) => summonCar(spec, colour);
+  garage.onRemove = () => {
+    if (driving.driving) exitCar();
+    driving.remove();
+    hud.showToast(t('car.removed'));
+    sound.ui('close');
+  };
+  hud.onGarage = () => openGarage(mode === 'menu' ? 'menu' : 'hud');
+
+  // Wire touch driving buttons.
+  const bindHold = (id: string, onDown: () => void, onUp: () => void) => {
+    const el = document.getElementById(id)!;
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      el.classList.add('on');
+      el.setPointerCapture(e.pointerId);
+      onDown();
+    });
+    const end = () => {
+      el.classList.remove('on');
+      onUp();
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  };
+  bindHold('dt-left', () => { input.driveTouch.steer = -1; }, () => { if (input.driveTouch.steer < 0) input.driveTouch.steer = 0; });
+  bindHold('dt-right', () => { input.driveTouch.steer = 1; }, () => { if (input.driveTouch.steer > 0) input.driveTouch.steer = 0; });
+  bindHold('dt-gas', () => { input.driveTouch.throttle = 1; }, () => { if (input.driveTouch.throttle > 0) input.driveTouch.throttle = 0; });
+  bindHold('dt-brake', () => { input.driveTouch.throttle = -1; }, () => { if (input.driveTouch.throttle < 0) input.driveTouch.throttle = 0; });
+  bindHold('dt-drift', () => { input.driveTouch.handbrake = true; }, () => { input.driveTouch.handbrake = false; });
+  bindHold('dt-boost', () => { input.driveTouch.boost = true; }, () => { input.driveTouch.boost = false; });
+  document.getElementById('dt-exit')!.addEventListener('click', () => exitCar());
+  document.getElementById('dt-cam')!.addEventListener('click', () => {
+    const v = driving.cycleView();
+    hud.showToast(t(`car.cam.${v}`));
+  });
+  document.getElementById('dt-horn')!.addEventListener('click', () => {
+    if (driving.spec) sound.horn(driving.spec.engine);
+  });
+
   // ------------------------------------------------------- City Center ---
   // Bookings, coins and the market live in the database (Supabase), shared by every visitor.
   const occupancy = new Occupancy();
@@ -509,7 +651,7 @@ async function boot(): Promise<void> {
   setInterval(() => void refreshAll().catch(() => {}), 60_000);
 
   const openCentre = (view: Parameters<CentrePanel['open']>[0], opts?: { plotId?: string; typeId?: string }) => {
-    if (mode === 'cart' || mode === 'inspecting' || mode === 'map' || mode === 'sky') return;
+    if (mode === 'cart' || mode === 'inspecting' || mode === 'map' || mode === 'sky' || mode === 'garage') return;
     setMode('centre');
     input.unlock();
     const here = civicAt(player.feet.x, player.feet.y, player.feet.z);
@@ -677,6 +819,7 @@ async function boot(): Promise<void> {
   let station: Station | null = null;
   let plotSign: Plot | null = null;
   let plotLift: string | null = null;
+  let nearCar = false;
   /** The lift door of a tenant building the visitor stands in front of (its plot id). */
   const findPlotLift = (): string | null => {
     const feet = player.feet;
@@ -691,7 +834,9 @@ async function boot(): Promise<void> {
   };
   const interact = () => {
     if (mode !== 'playing') return;
-    if (target) target.activate();
+    if (driving.driving) return;
+    if (nearCar) enterCar();
+    else if (target) target.activate();
     else if (npc >= 0) talkTo(npc);
     else if (seatTarget >= 0) sitDown(seatTarget);
     else if (station) openCentre(station.id, { typeId: station.typeId });
@@ -771,8 +916,8 @@ async function boot(): Promise<void> {
   };
 
   gfx.renderer.domElement.addEventListener('mousedown', (e) => {
-    if (e.button !== 0 || !input.locked || mode !== 'playing') return;
-    if (target || npc >= 0 || seatTarget >= 0 || station || plotLift || plotSign) interact();
+    if (e.button !== 0 || !input.locked || mode !== 'playing' || driving.driving) return;
+    if (nearCar || target || npc >= 0 || seatTarget >= 0 || station || plotLift || plotSign) interact();
     else if (settings.clickWalk) walkToScreen(center);
   });
   // Touch: a short tap opens what was tapped, or walks to the tapped floor.
@@ -915,26 +1060,53 @@ async function boot(): Promise<void> {
     const elapsed = timer.getElapsed();
 
     // Keyboard shortcuts.
+    let driveLook = { yaw: 0, pitch: 0 };
     if (mode === 'playing') {
-      if (input.wasPressed('KeyE')) interact();
-      if (input.wasPressed('KeyB')) openCart('key');
-      if (input.wasPressed('KeyN')) openMap('key');
-      if (input.wasPressed('KeyT')) openSky('key');
-      if (input.wasPressed('KeyM')) {
-        const on = !settings.sound;
-        hud.setSound(on);
-        applySettings({ ...settings, sound: on });
-        if (on) sound.ui('toggle');
-        hud.showToast(t(on ? 'toast.soundOn' : 'toast.soundOff'));
+      if (driving.driving) {
+        if (input.wasPressed('KeyF') || input.wasPressed('KeyE')) exitCar();
+        if (input.wasPressed('KeyC') || input.wasPressed('KeyV')) {
+          const v = driving.cycleView();
+          hud.showToast(t(`car.cam.${v}`));
+          sound.ui('toggle');
+        }
+        if (input.wasPressed('KeyH')) {
+          if (driving.spec) sound.horn(driving.spec.engine);
+        }
+        if (input.wasPressed('KeyG')) openGarage('key');
+        if (input.wasPressed('KeyN')) openMap('key');
+        if (input.wasPressed('KeyT')) openSky('key');
+        if (input.wasPressed('KeyM')) {
+          const on = !settings.sound;
+          hud.setSound(on);
+          applySettings({ ...settings, sound: on });
+          if (on) sound.ui('toggle');
+          hud.showToast(t(on ? 'toast.soundOn' : 'toast.soundOff'));
+        }
+        if (input.wasPressed('KeyL')) setLang(lang() === 'bn' ? 'en' : 'bn');
+        for (const k of Object.keys(teleports)) if (input.wasPressed(`Digit${k}`)) teleport(k);
+        driveLook = input.consumeLook();
+      } else {
+        if (input.wasPressed('KeyE')) interact();
+        if (input.wasPressed('KeyB')) openCart('key');
+        if (input.wasPressed('KeyN')) openMap('key');
+        if (input.wasPressed('KeyT')) openSky('key');
+        if (input.wasPressed('KeyG')) openGarage('key');
+        if (input.wasPressed('KeyM')) {
+          const on = !settings.sound;
+          hud.setSound(on);
+          applySettings({ ...settings, sound: on });
+          if (on) sound.ui('toggle');
+          hud.showToast(t(on ? 'toast.soundOn' : 'toast.soundOff'));
+        }
+        if (input.wasPressed('KeyL')) setLang(lang() === 'bn' ? 'en' : 'bn');
+        if (input.wasPressed('KeyV')) {
+          player.thirdPerson = !player.thirdPerson;
+          hud.setThirdPerson(player.thirdPerson);
+        }
+        for (const k of Object.keys(teleports)) if (input.wasPressed(`Digit${k}`)) teleport(k);
+        const look = input.consumeLook();
+        player.look(look.yaw, look.pitch);
       }
-      if (input.wasPressed('KeyL')) setLang(lang() === 'bn' ? 'en' : 'bn');
-      if (input.wasPressed('KeyV')) {
-        player.thirdPerson = !player.thirdPerson;
-        hud.setThirdPerson(player.thirdPerson);
-      }
-      for (const k of Object.keys(teleports)) if (input.wasPressed(`Digit${k}`)) teleport(k);
-      const look = input.consumeLook();
-      player.look(look.yaw, look.pitch);
     } else {
       if (mode === 'map') {
         if (input.wasPressed('KeyN')) cityMap.close(false);
@@ -948,12 +1120,27 @@ async function boot(): Promise<void> {
 
     // Physics at a fixed 60 Hz.
     physics.update(dt, (fixedDt) => {
+      driving.fixedStep(fixedDt, input, player);
       player.fixedStep(fixedDt, input);
       const feet = player.feet;
       for (const d of doors) d.step(fixedDt, feet);
     });
 
-    player.updateCamera(gfx.camera, dt, physics.alpha);
+    if (driving.driving) {
+      driving.update(gfx.camera, dt, physics.alpha, driveLook);
+      const ro = driving.readout;
+      const spec = driving.spec!;
+      document.getElementById('drive-speed')!.textContent = num(Math.round(ro.kmh));
+      document.getElementById('drive-gear')!.textContent = ro.gear === 0 ? t('car.gear.n') : ro.gear < 0 ? t('car.gear.r') : num(ro.gear);
+      document.getElementById('drive-car-name')!.textContent = pick(spec.en, spec.bn);
+      document.getElementById('drive-rpm')!.style.width = `${Math.round(ro.rpm * 100)}%`;
+      document.getElementById('drive-boost')!.style.width = `${Math.round(ro.boost * 100)}%`;
+      sound.setEngine(mode === 'playing', spec.engine, ro.rpm, ro.throttle, ro.slip);
+    } else {
+      driving.update(gfx.camera, dt, physics.alpha, { yaw: 0, pitch: 0 });
+      player.updateCamera(gfx.camera, dt, physics.alpha);
+      sound.setEngine(false, 'petrol', 0, 0, 0);
+    }
     streamer.update(player.feet);
     for (const b of buildings) b.setVisitorFloor?.(b.floorAt(player.feet));
     layout.update(player.feet, dt);
@@ -967,7 +1154,7 @@ async function boot(): Promise<void> {
       z: feetNow.z,
       yaw: player.seat ? player.seat.yaw : player.yaw,
       speed: player.grounded ? player.speed : 0,
-      visible: player.thirdPerson && mode !== 'sky',
+      visible: player.thirdPerson && !driving.driving && mode !== 'sky',
       sitting: !!player.seat,
     });
     park.update(elapsed);
@@ -981,13 +1168,14 @@ async function boot(): Promise<void> {
 
     // Products: proximity beacons + look-at highlight.
     const prevTarget = target;
-    target = mode === 'playing' ? findTarget() : null;
+    nearCar = mode === 'playing' && !driving.driving && driving.isNear(feetNow);
+    target = mode === 'playing' && !driving.driving ? findTarget() : null;
     if (target && target !== prevTarget) sound.ui('hover');
-    npc = mode === 'playing' ? findPerson() : -1;
-    seatTarget = mode === 'playing' ? findSeat() : -1;
-    station = mode === 'playing' && !target && npc < 0 && seatTarget < 0 ? findStation() : null;
-    plotLift = mode === 'playing' && !target && npc < 0 && seatTarget < 0 && !station ? findPlotLift() : null;
-    plotSign = mode === 'playing' && !target && npc < 0 && seatTarget < 0 && !station && !plotLift ? findPlotSign() : null;
+    npc = mode === 'playing' && !driving.driving ? findPerson() : -1;
+    seatTarget = mode === 'playing' && !driving.driving ? findSeat() : -1;
+    station = mode === 'playing' && !driving.driving && !target && npc < 0 && seatTarget < 0 ? findStation() : null;
+    plotLift = mode === 'playing' && !driving.driving && !target && npc < 0 && seatTarget < 0 && !station ? findPlotLift() : null;
+    plotSign = mode === 'playing' && !driving.driving && !target && npc < 0 && seatTarget < 0 && !station && !plotLift ? findPlotSign() : null;
     if (mode === 'playing') trackFrame(dt);
     const camPos = gfx.camera.position;
     for (const d of displays) {
@@ -996,10 +1184,11 @@ async function boot(): Promise<void> {
     }
 
     if (mode === 'playing') miniMap.update(dt, pose());
-    if (mode !== 'inspecting' && mode !== 'cart' && mode !== 'map') {
+    if (mode !== 'inspecting' && mode !== 'cart' && mode !== 'map' && mode !== 'garage') {
       const npcName = npc >= 0 && npc !== talking ? crowd.agents[npc].person : null;
       hud.setPrompt(
-        target ? target.prompt()
+        nearCar && driving.spec ? t('car.prompt', { name: pick(driving.spec.en, driving.spec.bn) })
+        : target ? target.prompt()
         : npcName ? t('prompt.talk', { name: pick(npcName.en, npcName.bn) })
         : seatTarget >= 0 ? t('prompt.sit')
         : station ? t('prompt.station', { what: station.typeId ? pick(typeById(station.typeId)!.en, typeById(station.typeId)!.bn) : t(`st.${station.id}`) })
@@ -1076,7 +1265,7 @@ async function boot(): Promise<void> {
   }
 
   // Expose a tiny debug handle (handy in the console).
-  (window as unknown as { city: unknown }).city = { typed: { TypedBuilding, types: BUILDING_TYPES, mats }, gfx, physics, player, buildings, streamer, teleport, cart, analytics, sound, walkToScreen, layout, sky, cityMap, placeCard, goTo, openMap, openSky, plotById, crowd, talkTo, park, sitDown, backend, occupancy, centrePanel, refreshAll, centre, admin, bank, openCentre, civic: { CIVIC, STATIONS }, plan: { JUNCTIONS, PLOTS, plotArrival } };
+  (window as unknown as { city: unknown }).city = { typed: { TypedBuilding, types: BUILDING_TYPES, mats }, gfx, physics, player, buildings, streamer, teleport, cart, analytics, sound, walkToScreen, layout, sky, cityMap, placeCard, goTo, openMap, openSky, plotById, crowd, talkTo, park, sitDown, backend, occupancy, centrePanel, refreshAll, centre, admin, bank, openCentre, driving, garage, openGarage, civic: { CIVIC, STATIONS }, plan: { JUNCTIONS, PLOTS, plotArrival } };
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
@@ -1097,6 +1286,7 @@ async function boot(): Promise<void> {
     park.dispose();
     centre.dispose();
     crowd.dispose();
+    driving.dispose();
     mats.dispose();
     gfx.dispose();
     physics.dispose();

@@ -390,6 +390,36 @@ const STRINGS = {
   'cc.err.already_claimed': ['Today\'s coins are already collected.', 'আজকের কয়েন আগেই নেওয়া হয়েছে।'],
   'cc.err.offline': ['The booking service could not be reached. Try again in a moment.', 'বুকিং সেবায় পৌঁছানো গেল না। একটু পরে আবার চেষ্টা করুন।'],
 
+  // Cars & Garage
+  'hint.garage': ['garage', 'গ্যারেজ'],
+  'ctl.garage': ['Open the garage (10 free cars)', 'গ্যারেজ খুলুন (১০টি ফ্রি গাড়ি)'],
+  'car.btn': ['Car', 'গাড়ি'],
+  'car.tip': ['Open the garage (G)', 'গ্যারেজ খুলুন (G)'],
+  'car.title': ['Garage', 'গ্যারেজ'],
+  'car.sub': ['Pick one of 10 cars to drive around Udyogpur. Cars are free.', 'উদ্যোগপুর ঘুরে দেখতে ১০টি গাড়ির যেকোনো একটি বাছুন। গাড়ি সম্পূর্ণ ফ্রি।'],
+  'car.colour': ['Paint colour', 'রঙ'],
+  'car.drive': ['Summon & Drive', 'গাড়ি এনে চালান'],
+  'car.remove': ['Park away', 'গাড়ি সরিয়ে রাখুন'],
+  'car.kmh': ['km/h', 'কিমি/ঘ'],
+  'car.wheels': ['{n} wheels', '{n} চাকা'],
+  'car.prompt': ['Press E to drive {name}', '{name} চালাতে E চাপুন'],
+  'car.enter': ['Driving {name} · F exit · C camera · H horn', '{name} চালাচ্ছেন · F নামুন · C ক্যামেরা · H হর্ন'],
+  'car.exit': ['Exit', 'নামুন'],
+  'car.cam': ['Cam', 'ক্যামেরা'],
+  'car.horn': ['Horn', 'হর্ন'],
+  'car.boost': ['Boost', 'বুস্ট'],
+  'car.brake': ['Brake', 'ব্রেক'],
+  'car.gas': ['Gas', 'গ্যাস'],
+  'car.handbrake': ['Drift', 'ড্রিফট'],
+  'car.cam.near': ['Chase camera (near)', 'কাছের ক্যামেরা'],
+  'car.cam.far': ['Chase camera (far)', 'দূরের ক্যামেরা'],
+  'car.cam.hood': ['Driver view', 'চালকের আসন'],
+  'car.gear.n': ['N', 'নি'],
+  'car.gear.r': ['R', 'পি'],
+  'car.noRoom': ['No room to place the car here. Step onto a road or open space.', 'এখানে গাড়ি রাখার জায়গা নেই। রাস্তায় বা খোলা জায়গায় গিয়ে চেষ্টা করুন।'],
+  'car.removed': ['Car parked away.', 'গাড়ি সরিয়ে রাখা হয়েছে।'],
+  'car.indoor': ['Step outside to summon a car.', 'গাড়ি আনতে বাইরে যান।'],
+
 } as const satisfies Record<string, readonly [string, string]>;
 
 export type StrKey = keyof typeof STRINGS;

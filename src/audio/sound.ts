@@ -60,6 +60,14 @@ export class Sound {
   private ducked = false;
   private zone = -1; // −1 outside, else store index
 
+  // Vehicle audio (continuous engine oscillator + tyre screech noise).
+  private engineOsc: OscillatorNode | null = null;
+  private engineSub: OscillatorNode | null = null;
+  private engineFilter: BiquadFilterNode | null = null;
+  private engineGain: GainNode | null = null;
+  private screechSrc: AudioBufferSourceNode | null = null;
+  private screechGain: GainNode | null = null;
+
   /** Store music styles in store order (call before the first gesture). */
   configureStores(styles: MusicStyle[]): void {
     this.storeStyles = styles;
@@ -551,8 +559,119 @@ export class Sound {
     }
   }
 
+  /** Continuous engine & tyre screech audio while driving. */
+  setEngine(active: boolean, kind: 'petrol' | 'diesel' | 'sport' | 'ev' | 'cng', rpm: number, throttle: number, slip: number): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    if (active && !this.engineOsc) {
+      const osc = ctx.createOscillator();
+      const sub = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      osc.type = kind === 'ev' ? 'sine' : kind === 'sport' ? 'sawtooth' : kind === 'cng' ? 'square' : 'sawtooth';
+      sub.type = kind === 'ev' ? 'triangle' : 'triangle';
+      filter.type = 'lowpass';
+      filter.frequency.value = kind === 'ev' ? 900 : kind === 'sport' ? 680 : kind === 'cng' ? 520 : 420;
+      filter.Q.value = kind === 'cng' ? 3 : 1.6;
+      gain.gain.value = 0.0001;
+      osc.connect(filter);
+      sub.connect(filter);
+      filter.connect(gain).connect(this.sfx);
+      osc.start();
+      sub.start();
+      this.engineOsc = osc;
+      this.engineSub = sub;
+      this.engineFilter = filter;
+      this.engineGain = gain;
+
+      const screech = ctx.createBufferSource();
+      screech.buffer = this.noise;
+      screech.loop = true;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1850;
+      bp.Q.value = 6;
+      const sg = ctx.createGain();
+      sg.gain.value = 0.0001;
+      screech.connect(bp).connect(sg).connect(this.sfx);
+      screech.start();
+      this.screechSrc = screech;
+      this.screechGain = sg;
+    }
+    if (!this.engineOsc || !this.engineSub || !this.engineFilter || !this.engineGain || !this.screechGain) return;
+    const t = ctx.currentTime;
+    if (!active) {
+      this.engineGain.gain.setTargetAtTime(0.0001, t, 0.08);
+      this.screechGain.gain.setTargetAtTime(0.0001, t, 0.06);
+      return;
+    }
+    const base = kind === 'diesel' ? 42 : kind === 'sport' ? 72 : kind === 'cng' ? 62 : kind === 'ev' ? 140 : 54;
+    const span = kind === 'ev' ? 420 : kind === 'sport' ? 190 : kind === 'cng' ? 130 : 120;
+    const freq = base + rpm * span;
+    const load = Math.abs(throttle) > 0.1 ? 1 : 0.6;
+    const oscType: OscillatorType = kind === 'ev' ? 'sine' : kind === 'cng' ? 'square' : 'sawtooth';
+    if (this.engineOsc.type !== oscType) this.engineOsc.type = oscType;
+    this.engineOsc.frequency.setTargetAtTime(freq, t, 0.04);
+    this.engineSub.frequency.setTargetAtTime(kind === 'ev' ? freq * 2.01 : freq * 0.5, t, 0.04);
+    this.engineFilter.frequency.setTargetAtTime((kind === 'ev' ? 700 : kind === 'sport' ? 520 : 320) + rpm * 560 * load, t, 0.05);
+    const vol = (kind === 'ev' ? 0.045 : kind === 'cng' ? 0.05 : kind === 'sport' ? 0.085 : 0.065) * load;
+    this.engineGain.gain.setTargetAtTime(vol, t, 0.06);
+    const screechAmt = slip > 3 ? Math.min(0.08, (slip - 3) * 0.012) : 0.0001;
+    this.screechGain.gain.setTargetAtTime(screechAmt, t, 0.05);
+  }
+
+  /** Car horn (two-tone chord, short beep for CNG). */
+  horn(kind: 'petrol' | 'diesel' | 'sport' | 'ev' | 'cng'): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const [a, b, dur] =
+      kind === 'cng' ? [680, 910, 0.16]
+      : kind === 'diesel' ? [260, 325, 0.34]
+      : kind === 'sport' ? [440, 554, 0.28]
+      : kind === 'ev' ? [523, 659, 0.2]
+      : [392, 494, 0.28];
+    const peak = kind === 'ev' ? 0.08 : 0.11;
+    const type: OscillatorType = kind === 'ev' ? 'sine' : 'sawtooth';
+    for (const f of [a, b]) {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.value = f;
+      const flt = ctx.createBiquadFilter();
+      flt.type = 'lowpass';
+      flt.frequency.value = kind === 'ev' ? 1600 : 1200;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(peak, t + 0.015);
+      g.gain.setValueAtTime(peak, t + dur - 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.04);
+      o.connect(flt).connect(g).connect(this.sfx);
+      o.start(t);
+      o.stop(t + dur + 0.06);
+    }
+  }
+
+  /** Low thud when the car bumps into a wall. */
+  crash(strength: number): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const k = Math.min(1, strength / 16);
+    this.tone(110, t, 0.18, 0.24 * k, 'triangle', this.sfx, 38);
+    const src = this.noiseSource(t, 0.16);
+    const flt = ctx.createBiquadFilter();
+    flt.type = 'lowpass';
+    flt.frequency.value = 500 + k * 700;
+    const g = ctx.createGain();
+    this.env(g, t, 0.2 * k, 0.004, 0.14);
+    src.connect(flt).connect(g).connect(this.sfx);
+  }
+
   dispose(): void {
     window.clearInterval(this.timer);
+    this.engineOsc?.stop();
+    this.engineSub?.stop();
+    this.screechSrc?.stop();
     void this.ctx?.close();
     this.ctx = null;
   }
