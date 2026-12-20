@@ -175,6 +175,8 @@ All standard `48 × 40 m` plots (outside Main Street) can be built as any of **3
 
 - **`2026-12-20` — Git, GitHub and Vercel deploy:**
   Initialised git, pushed to GitHub, deployed on Vercel (Ready). Added `CHECKLIST.md`, `AGENTS.md`, `vercel.json` (1-year immutable cache for `/assets/*`). `npm run build` passes (9.1 MB raw, 2.4 MB brotli; `rapier` 1.17 MB and `three` 277 kB brotli are the big files). Supabase env vars and live tests are still to do.
+- **`2026-12-20` — 10 Drivable Cars & Garage:**
+  Added 10 free cars (`src/config/cars.ts`: City Hatch, Family Sedan, Sport Coupe, Super Car, Family SUV, Pickup Truck, Microbus, City Cab, CNG Auto-rickshaw, Electric Pod) with 8 paint colours, an arcade bicycle driving model (`src/vehicle/vehicleModel.ts`), extruded 3D car meshes (`src/vehicle/carProfiles.ts`, `src/vehicle/carMesh.ts`), Rapier collision + smooth chase/driver cameras (`src/vehicle/driving.ts`), Web Audio engine/screech/horn/crash sounds (`src/audio/sound.ts`), Garage picker (`G` / `src/ui/garage.ts`), speedometer HUD, mobile touch driving controls, and full EN/BN text. `npm run typecheck` and `npm run test:unit` (25 files, 254 tests including `tests/unit/cars.test.ts`) pass.
 
 ---
 

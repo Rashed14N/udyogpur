@@ -36,7 +36,10 @@ export type EventName =
   | 'map_open'
   | 'sky_open'
   | 'plot_select'
-  | 'district_enter';
+  | 'district_enter'
+  | 'garage_open'
+  | 'car_spawn'
+  | 'car_drive';
 
 export type Props = Record<string, string | number | boolean>;
 

@@ -10,6 +10,8 @@ export class Input {
   /** Touch joystick vector, x = strafe, y = forward, each −1…1. */
   readonly stick = { x: 0, y: 0 };
   touchSprint = false;
+  /** Touch driving controls (used while inside a car). */
+  readonly driveTouch = { throttle: 0, steer: 0, handbrake: false, boost: false };
   enabled = true;
   sensitivity = 1;
 
@@ -107,6 +109,23 @@ export class Input {
     }
     const sprint = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchSprint;
     return { x, y, sprint };
+  }
+
+  /** Driving intent: throttle −1…1, steer −1 (left)…1 (right), handbrake, boost. */
+  drive(): { throttle: number; steer: number; handbrake: boolean; boost: boolean } {
+    if (!this.enabled) return { throttle: 0, steer: 0, handbrake: false, boost: false };
+    const k = (c: string) => (this.keys.has(c) ? 1 : 0);
+    let throttle = k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown');
+    let steer = k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft');
+    if (this.touch) {
+      throttle += this.driveTouch.throttle;
+      steer += this.driveTouch.steer;
+    }
+    throttle = Math.max(-1, Math.min(1, throttle));
+    steer = Math.max(-1, Math.min(1, steer));
+    const handbrake = this.keys.has('Space') || (this.touch && this.driveTouch.handbrake);
+    const boost = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || (this.touch && this.driveTouch.boost);
+    return { throttle, steer, handbrake, boost };
   }
 
   dispose(): void {

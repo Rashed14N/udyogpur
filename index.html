@@ -40,6 +40,7 @@
         <span><kbd>B</kbd> <span data-i18n="hint.bag">bag</span></span>
         <span><kbd>N</kbd> <span data-i18n="hint.map">map</span></span>
         <span><kbd>T</kbd> <span data-i18n="hint.sky">sky</span></span>
+        <span><kbd>G</kbd> <span data-i18n="hint.garage">garage</span></span>
         <span><kbd>1–9</kbd> <span data-i18n="hint.teleport">teleport</span></span>
         <span><kbd>M</kbd> <span data-i18n="hint.sound">sound</span></span>
         <span><kbd>L</kbd> বাংলা / EN</span>
@@ -49,6 +50,7 @@
       <div id="stats"></div>
       <canvas id="minimap" width="132" height="132" data-i18n-title="map.tip"></canvas>
       <div id="hud-actions">
+        <button id="garage-btn" class="hud-btn" data-i18n-title="car.tip"><span data-i18n="car.btn">Car</span> <kbd>G</kbd></button>
         <button id="map-btn" class="hud-btn" data-i18n-title="map.tip"><span data-i18n="map.btn">Map</span> <kbd>N</kbd></button>
         <button id="sky-btn" class="hud-btn" data-i18n-title="sky.tip"><span data-i18n="sky.btn">Sky</span> <kbd>T</kbd></button>
         <button id="wallet-btn" class="hud-btn hidden" data-i18n-title="wallet.tip"><span class="coin-dot"></span><span id="wallet-text"></span></button>
@@ -74,6 +76,7 @@
           <button id="menu-bag" class="secondary big"><span data-i18n="bag">Bag</span> <span class="bag-count">0</span></button>
         </div>
         <div class="menu-actions">
+          <button id="menu-garage" class="secondary"><span data-i18n="car.btn">Car</span> <kbd>G</kbd></button>
           <button id="menu-map" class="secondary"><span data-i18n="map.btn">Map</span> <kbd>N</kbd></button>
           <button id="menu-sky" class="secondary"><span data-i18n="sky.btn">Sky</span> <kbd>T</kbd></button>
         </div>
@@ -109,6 +112,7 @@
           <div><kbd>V</kbd></div><div data-i18n="ctl.view"></div>
           <div><kbd>N</kbd></div><div data-i18n="ctl.map"></div>
           <div><kbd>T</kbd></div><div data-i18n="ctl.sky"></div>
+          <div><kbd>G</kbd></div><div data-i18n="ctl.garage"></div>
           <div><kbd>1</kbd>–<kbd>5</kbd></div><div data-i18n="ctl.teleport"></div>
           <div><kbd>M</kbd></div><div data-i18n="ctl.mute"></div>
           <div><kbd>L</kbd></div><div data-i18n="ctl.lang"></div>
@@ -262,16 +266,82 @@
       <div id="npc-note" class="muted" data-i18n="npc.fictional">Fictional character</div>
     </div>
 
+    <!-- Garage (10 cars) -->
+    <div id="garage" class="overlay hidden">
+      <div class="menu-card garage-card">
+        <div class="cart-head">
+          <div>
+            <div class="brandline">UDYOGPUR</div>
+            <h2 data-i18n="car.title">Garage</h2>
+          </div>
+          <button id="garage-close" class="ghost"><span data-i18n="cart.back">Back</span> <kbd>Esc</kbd></button>
+        </div>
+        <p class="muted" data-i18n="car.sub">Pick one of 10 cars to drive around Udyogpur. Cars are free.</p>
+        <div id="garage-grid" class="garage-grid"></div>
+        <div class="section-title" data-i18n="car.colour">Paint colour</div>
+        <div id="garage-colours" class="garage-colours"></div>
+        <div class="cta-row">
+          <button id="garage-drive" class="primary big" data-i18n="car.drive">Summon &amp; Drive</button>
+          <button id="garage-remove" class="secondary hidden" data-i18n="car.remove">Park away</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Driving HUD (speedometer + controls) -->
+    <div id="drive-hud" class="hidden">
+      <div class="drive-panel">
+        <div class="drive-speed-wrap">
+          <span id="drive-speed">0</span>
+          <span class="drive-unit" data-i18n="car.kmh">km/h</span>
+        </div>
+        <div class="drive-meta">
+          <span id="drive-gear">N</span>
+          <span id="drive-car-name"></span>
+        </div>
+        <div class="drive-bars">
+          <div class="drive-bar"><span id="drive-rpm"></span></div>
+          <div class="drive-bar boost"><span id="drive-boost"></span></div>
+        </div>
+        <div class="drive-keys">
+          <span><kbd>F</kbd> <span data-i18n="car.exit">Exit</span></span>
+          <span><kbd>C</kbd> <span data-i18n="car.cam">Cam</span></span>
+          <span><kbd>Space</kbd> <span data-i18n="car.handbrake">Drift</span></span>
+          <span><kbd>Shift</kbd> <span data-i18n="car.boost">Boost</span></span>
+          <span><kbd>H</kbd> <span data-i18n="car.horn">Horn</span></span>
+        </div>
+      </div>
+    </div>
+
     <!-- Touch controls -->
     <div id="touch-ui" class="hidden">
       <div id="stick-zone"><div id="stick-base"><div id="stick-knob"></div></div></div>
       <div id="look-zone"></div>
       <div class="touch-buttons">
         <button id="t-interact">E</button>
+        <button id="t-garage" aria-label="Garage">🚗</button>
         <button id="t-map" aria-label="Map">🗺</button>
         <button id="t-sky" aria-label="Sky view">☁</button>
         <button id="t-sprint" data-i18n="touch.run">Run</button>
         <button id="t-menu">☰</button>
+      </div>
+    </div>
+
+    <!-- Touch controls while driving -->
+    <div id="drive-touch" class="hidden">
+      <div class="dt-left">
+        <button id="dt-left" type="button" aria-label="Left">◀</button>
+        <button id="dt-right" type="button" aria-label="Right">▶</button>
+      </div>
+      <div class="dt-top">
+        <button id="dt-cam" type="button" data-i18n="car.cam">Cam</button>
+        <button id="dt-horn" type="button" data-i18n="car.horn">Horn</button>
+        <button id="dt-exit" type="button" data-i18n="car.exit">Exit</button>
+      </div>
+      <div class="dt-right">
+        <button id="dt-brake" type="button" data-i18n="car.brake">Brake</button>
+        <button id="dt-drift" type="button" data-i18n="car.handbrake">Drift</button>
+        <button id="dt-boost" type="button" data-i18n="car.boost">Boost</button>
+        <button id="dt-gas" type="button" class="gas" data-i18n="car.gas">Gas</button>
       </div>
     </div>
 

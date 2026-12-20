@@ -42,6 +42,9 @@ export class PlayerController {
   seat: { x: number; y: number; z: number; yaw: number } | null = null;
   onStand: (() => void) | null = null;
 
+  /** Inside a car: collider is disabled and the body rides along with the vehicle. */
+  driven = false;
+
   // Third person.
   thirdPerson = false;
   private camDist = 0;
@@ -179,8 +182,34 @@ export class PlayerController {
     this.targetPitch = THREE.MathUtils.clamp(this.targetPitch + dPitch, -lim, lim);
   }
 
+  /** Toggle driving mode: disables the walking collider while riding inside a car. */
+  setDriven(on: boolean): void {
+    this.driven = on;
+    this.collider.setEnabled(!on);
+    if (on) {
+      this.seat = null;
+      this.stopAuto('cancelled');
+      this.velocity.set(0, 0, 0);
+      this.avatar.visible = false;
+    }
+  }
+
+  /** Keep the player body synced to the car while driving (used by map, streaming, sound). */
+  follow(x: number, y: number, z: number, yaw: number, vx: number, vz: number): void {
+    const cy = y + CENTER_TO_FEET + SKIN;
+    this.prevCenter.set(x, cy, z);
+    this.currCenter.set(x, cy, z);
+    this.body.setTranslation({ x, y: cy, z }, true);
+    this.body.setNextKinematicTranslation({ x, y: cy, z });
+    this.velocity.set(vx, 0, vz);
+    this.yaw = this.targetYaw = yaw;
+    this.smoothEyeY = y + AVATAR.EYE_HEIGHT;
+    this.grounded = true;
+  }
+
   /** One fixed physics step. */
   fixedStep(dt: number, input: Input): void {
+    if (this.driven) return;
     const intent = input.move();
     if (this.seat) {
       if (Math.hypot(intent.x, intent.y) > 0.3) this.standUp();
