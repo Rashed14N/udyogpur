@@ -39,10 +39,18 @@ const EPS = 1e-9;
 const hits = (a: Rect, b: Rect) => a.x0 < b.x1 - EPS && b.x0 < a.x1 - EPS && a.z0 < b.z1 - EPS && b.z0 < a.z1 - EPS;
 const area = (r: Rect) => (r.x1 - r.x0) * (r.z1 - r.z0);
 
-/** Tower, lift and atrium rects, on every floor alike. */
-function obstaclesOf(type: BuildingType): Rect[] {
+/**
+ * Rooms keep this far from the atrium's edge: its guard rail (glass, handrail and a 0.1 m collider) stands
+ * centred on that edge, and a room wall there would swallow half of it.
+ */
+export const ATRIUM_CLEARANCE = 0.4;
+
+/** Tower, lift and atrium rects, on every floor alike; for rooms the atrium is grown by ATRIUM_CLEARANCE. */
+function obstaclesOf(type: BuildingType, clearance = ATRIUM_CLEARANCE): Rect[] {
   const l = layoutFor(type);
-  return [l.tower?.rect, l.lift?.rect, l.atrium].filter((r): r is Rect => !!r);
+  const a = l.atrium;
+  const atrium = a ? { x0: a.x0 - clearance, x1: a.x1 + clearance, z0: a.z0 - clearance, z1: a.z1 + clearance } : null;
+  return [l.tower?.rect, l.lift?.rect, atrium].filter((r): r is Rect => !!r);
 }
 
 function interiorOf(type: BuildingType): Rect {
@@ -50,7 +58,7 @@ function interiorOf(type: BuildingType): Rect {
   return { x0: l.x0 + WALL, x1: l.x1 - WALL, z0: l.zBack + WALL, z1: l.zFront - WALL };
 }
 
-/** The floor's area inside the walls, minus the tower, lift, atrium and corridor. */
+/** The floor's area inside the walls a room may take: minus the tower, lift, atrium (with its clearance) and corridor. */
 export function usableArea(type: BuildingType): number {
   const inner = interiorOf(type);
   const corridor: Rect = { x0: -CORRIDOR_W / 2, x1: CORRIDOR_W / 2, z0: inner.z0, z1: inner.z1 };
@@ -112,7 +120,8 @@ export function packFloor(type: BuildingType, floor: number, rooms: RoomSpec[]):
     });
   }
 
-  const open = subtractRects(inner, [corridor, ...placed.map((p) => p.rect), ...blocks]);
+  // The strip round the atrium is no place for a room but still open floor.
+  const open = subtractRects(inner, [corridor, ...placed.map((p) => p.rect), ...obstaclesOf(type, 0)]);
   return {
     ok: true,
     packing: {

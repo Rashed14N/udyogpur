@@ -63,6 +63,20 @@ describe('packFloor', () => {
     }
   });
 
+  it('keeps rooms at least 0.3 m clear of the atrium, so its railing and collider never meet a room wall', () => {
+    const malls = BUILDING_TYPES.filter((t) => layoutFor(t).atrium);
+    expect(malls.length).toBeGreaterThan(0);
+    for (const t of malls) {
+      const a = layoutFor(t).atrium!;
+      const grown: Rect = { x0: a.x0 - 0.3, x1: a.x1 + 0.3, z0: a.z0 - 0.3, z1: a.z1 + 0.3 };
+      for (const floor of new Set([0, 1, t.floors - 1])) {
+        const p = pack4(t, floor);
+        expect(p.rooms.length, `${t.id} f${floor}`).toBeGreaterThan(0);
+        for (const room of p.rooms) expect(hits(room.rect, grown), `${t.id} f${floor} ${JSON.stringify(room.rect)}`).toBe(false);
+      }
+    }
+  });
+
   it('packs at least some rooms in every type', () => {
     for (const t of BUILDING_TYPES) expect(pack4(t, 0).rooms.length, t.id).toBeGreaterThanOrEqual(2);
   });

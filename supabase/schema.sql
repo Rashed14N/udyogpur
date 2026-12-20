@@ -543,11 +543,11 @@ insert into public.type_floor_area (type_id, area) values
   ('eco-3', 340.4435),
   ('eco-4', 461.4435),
   ('eco-5', 657.4435),
-  ('mall-1', 446.2035),
-  ('mall-2', 531.2035),
-  ('mall-3', 593.2035),
-  ('mall-4', 711.2035),
-  ('mall-5', 971.2035)
+  ('mall-1', 432.7635),
+  ('mall-2', 512.9635),
+  ('mall-3', 571.7635),
+  ('mall-4', 689.7635),
+  ('mall-5', 949.7635)
 on conflict (type_id) do update set area = excluded.area;
 alter table public.room_kinds enable row level security;
 alter table public.type_floor_area enable row level security;
