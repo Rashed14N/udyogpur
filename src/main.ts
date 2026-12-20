@@ -35,6 +35,7 @@ import { RemotePlayers } from './world/remotePlayers';
 import { LandmarkMarkers } from './world/landmarkSigns';
 import { LifeBuildings } from './world/lifeBuildings';
 import { CarShowroom } from './world/carShowroom';
+import { CashBagMarkers, PoliceCaseBeacon } from './world/cashBags';
 import { WorkZone3D } from './world/workZone';
 import { HomeZone3D } from './world/homeZone';
 import { APARTMENTS } from './life/systems';
@@ -440,6 +441,11 @@ async function boot(): Promise<void> {
   const remotePlayers = new RemotePlayers(gfx.scene);
   const lifeBuildings = new LifeBuildings(gfx.scene, physics, curb);
   const carShowroom = new CarShowroom(gfx.scene, physics, curb);
+  const cashBags = new CashBagMarkers(gfx.scene, curb);
+  const caseBeacon = new PoliceCaseBeacon(gfx.scene, curb);
+  cashBags.addBag({ id: 'demo-bag-1', amount: 150, x: -10, z: -34, ownerName: 'Lost Wallet' });
+  cashBags.addBag({ id: 'demo-bag-2', amount: 300, x: 32, z: -34, ownerName: 'Suspect Drop' });
+  caseBeacon.setTarget(-44, -36);
   const landmarks = new LandmarkMarkers(gfx.scene, curb, lifeBuildings.all());
   const workZone = new WorkZone3D(gfx.scene, curb);
   const homeZone = new HomeZone3D(gfx.scene, curb);
@@ -1268,6 +1274,13 @@ async function boot(): Promise<void> {
         if (input.wasPressed('KeyE') && workZone.triggerBonusTask(player.feet.x, player.feet.z)) {
           hud.showToast('Task completed! +20% shift progress.');
         }
+        if (input.wasPressed('KeyE')) {
+          const bag = cashBags.findNear(player.feet.x, player.feet.z);
+          if (bag) {
+            cashBags.removeBag(bag.id);
+            hud.showToast(`Picked up cash bag evidence (${bag.amount} UC) — report at Police HQ!`);
+          }
+        }
         if (input.wasPressed('KeyR') && !restingAtHome && homeZone.isInside(player.feet.x, player.feet.z) && lifeBackend.restEnergy) {
           restingAtHome = true;
           lifeBackend.restEnergy()
@@ -1300,6 +1313,13 @@ async function boot(): Promise<void> {
         if (input.wasPressed('KeyG')) openGarage('key');
         if (input.wasPressed('KeyE') && workZone.triggerBonusTask(player.feet.x, player.feet.z)) {
           hud.showToast('Task completed! +20% shift progress.');
+        }
+        if (input.wasPressed('KeyE')) {
+          const bag = cashBags.findNear(player.feet.x, player.feet.z);
+          if (bag) {
+            cashBags.removeBag(bag.id);
+            hud.showToast(`Picked up cash bag evidence (${bag.amount} UC) — report at Police HQ!`);
+          }
         }
         if (input.wasPressed('KeyR') && !restingAtHome && homeZone.isInside(player.feet.x, player.feet.z) && lifeBackend.restEnergy) {
           restingAtHome = true;
@@ -1383,6 +1403,8 @@ async function boot(): Promise<void> {
     }
     landmarks.update(elapsed);
     carShowroom.update(elapsed);
+    cashBags.update(elapsed);
+    caseBeacon.update(elapsed);
     homeZone.update(elapsed, feetNow.x, feetNow.z);
     if (!shiftPaying && workZone.update(dt, elapsed, feetNow.x, feetNow.z) && lifeBackend.completeShift) {
       shiftPaying = true;
