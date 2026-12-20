@@ -338,14 +338,41 @@ export class PhoneUI {
         }
         this.ownedClothes.push(check.item.id);
         const eq = equipWardrobeItem(this.equipped, check.item.id, this.ownedClothes);
-        if (eq.ok) this.equipped = eq.next;
-        this.msg = { text: `Bought & wearing ${check.item.name}! (preview mode)`, err: false };
-        this.render();
-      } else if (act === 'wear-cloth') {
-        const eq = equipWardrobeItem(this.equipped, arg, this.ownedClothes);
         if (eq.ok) {
           this.equipped = eq.next;
-          this.msg = { text: 'Outfit updated!', err: false };
+          if (check.item.slot === 'top') {
+            const p = this.draftLook ?? this.life?.profile;
+            const nextLook: AvatarLook = {
+              skin: p?.skin ?? '#d29c70',
+              hair: p?.hair ?? '#1c1917',
+              shirt: check.item.color,
+              build: p?.build ?? 'regular',
+            };
+            this.draftLook = nextLook;
+            this.onAvatarChange(nextLook);
+          }
+        }
+        this.msg = { text: `Bought & wearing ${check.item.name}!`, err: false };
+        this.render();
+      } else if (act === 'wear-cloth') {
+        const unlockedUniforms = uniformsForJob(this.life?.jobId).map((u) => u.id);
+        const effectiveOwned = [...new Set([...this.ownedClothes, ...unlockedUniforms])];
+        const eq = equipWardrobeItem(this.equipped, arg, effectiveOwned);
+        if (eq.ok) {
+          this.equipped = eq.next;
+          const item = WARDROBE_ITEMS.find((w) => w.id === arg);
+          if (item && item.slot === 'top') {
+            const p = this.draftLook ?? this.life?.profile;
+            const nextLook: AvatarLook = {
+              skin: p?.skin ?? '#d29c70',
+              hair: p?.hair ?? '#1c1917',
+              shirt: item.color,
+              build: p?.build ?? 'regular',
+            };
+            this.draftLook = nextLook;
+            this.onAvatarChange(nextLook);
+          }
+          this.msg = { text: `Now wearing ${item?.name ?? 'outfit'}!`, err: false };
           this.render();
         }
       } else if (act === 'view-apt-3d') {

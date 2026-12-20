@@ -523,6 +523,30 @@ async function boot(): Promise<void> {
     }
   };
   phone.onToast = (msg) => hud.showToast(msg);
+  phone.onAvatarChange = (look) => {
+    // Recolor the local player's 3D shirt/torso mesh in third-person view
+    player.avatar.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+        if (obj.name.toLowerCase().includes('shirt') || obj.name.toLowerCase().includes('torso') || obj.position.y > 0.9 && obj.position.y < 1.55) {
+          obj.material.color.set(look.shirt);
+        }
+      }
+    });
+    // Broadcast new outfit live to all online players
+    void lifeBackend.state().then((ls) => {
+      if (!ls.profile) return;
+      const f = player.feet;
+      presence.start({
+        userId: ls.profile.userId,
+        displayName: ls.profile.displayName,
+        skin: look.skin,
+        hair: look.hair,
+        shirt: look.shirt,
+        build: look.build,
+        x: f.x, y: f.y, z: f.z, yaw: player.yaw, updatedAt: Date.now(),
+      });
+    }).catch(() => {});
+  };
 
   // --- The walk-in apartment buildings -----------------------------------------------------
   setHomeServices({
