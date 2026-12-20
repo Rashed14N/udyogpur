@@ -210,18 +210,11 @@ export class SupabaseLifeBackend implements LifeBackend {
   }
 
   async completeShift(): Promise<{ paid: number; xpGain: number }> {
-    const st = await this.state();
-    const job = st.jobId ? jobById(st.jobId) : undefined;
-    if (!job) throw new LifeError('no_job', 'Apply for a job first.');
-    const { data, error } = await this.db.rpc('life_complete_shift', {
-      p_base_pay: job.pay,
-      p_energy_cost: job.energyCost,
-      p_xp_gain: 25,
-    });
+    const { data, error } = await this.db.rpc('life_complete_shift_v2');
     if (error) fail(error);
     this.listeners.forEach((cb) => cb());
     const out = (data ?? {}) as { paid?: number; xpGain?: number };
-    return { paid: Number(out.paid ?? job.pay), xpGain: Number(out.xpGain ?? 25) };
+    return { paid: Number(out.paid ?? 0), xpGain: Number(out.xpGain ?? 25) };
   }
 
   async restEnergy(): Promise<number> {
