@@ -33,6 +33,9 @@ import { createLifeBackend } from './net/supabaseLifeBackend';
 import { createPresenceTransport } from './net/presence';
 import { RemotePlayers } from './world/remotePlayers';
 import { LandmarkMarkers } from './world/landmarkSigns';
+import { WorkZone3D } from './world/workZone';
+import { jobById } from './life/jobs';
+import { landmarkForEmployer } from './life/landmarks';
 import { PhoneUI } from './ui/phone';
 import { LoginModal } from './ui/loginModal';
 import { Driving } from './vehicle/driving';
@@ -428,6 +431,19 @@ async function boot(): Promise<void> {
   const presence = createPresenceTransport();
   const remotePlayers = new RemotePlayers(gfx.scene);
   const landmarks = new LandmarkMarkers(gfx.scene, curb);
+  const workZone = new WorkZone3D(gfx.scene, curb);
+  let shiftPaying = false;
+  const syncWorkZone = async () => {
+    try {
+      const ls = await lifeBackend.state();
+      const job = ls.jobId ? jobById(ls.jobId) : undefined;
+      const lm = job ? landmarkForEmployer(job.employer) : undefined;
+      if (job && lm) workZone.setJobZone(lm.x, lm.z, `${job.title} (${lm.plotId})`);
+      else workZone.clear();
+    } catch { /* ignore */ }
+  };
+  lifeBackend.subscribe(() => void syncWorkZone());
+  void syncWorkZone();
   let presenceStarted = false;
   let lastSeenChatId = '';
   const startPresenceIfReady = async () => {
@@ -1131,6 +1147,9 @@ async function boot(): Promise<void> {
           if (driving.spec) sound.horn(driving.spec.engine);
         }
         if (input.wasPressed('KeyG')) openGarage('key');
+        if (input.wasPressed('KeyE') && workZone.triggerBonusTask(player.feet.x, player.feet.z)) {
+          hud.showToast('Task completed! +20% shift progress.');
+        }
         if (input.wasPressed('KeyP')) { document.exitPointerLock?.(); void phone.toggle(); }
         if (input.wasPressed('KeyN')) openMap('key');
         if (input.wasPressed('KeyT')) openSky('key');
@@ -1150,6 +1169,9 @@ async function boot(): Promise<void> {
         if (input.wasPressed('KeyN')) openMap('key');
         if (input.wasPressed('KeyT')) openSky('key');
         if (input.wasPressed('KeyG')) openGarage('key');
+        if (input.wasPressed('KeyE') && workZone.triggerBonusTask(player.feet.x, player.feet.z)) {
+          hud.showToast('Task completed! +20% shift progress.');
+        }
         if (input.wasPressed('KeyP')) { document.exitPointerLock?.(); void phone.toggle(); }
         if (input.wasPressed('KeyM')) {
           const on = !settings.sound;
@@ -1220,6 +1242,13 @@ async function boot(): Promise<void> {
       }
     }
     landmarks.update(elapsed);
+    if (!shiftPaying && workZone.update(dt, elapsed, feetNow.x, feetNow.z) && lifeBackend.completeShift) {
+      shiftPaying = true;
+      lifeBackend.completeShift()
+        .then((res) => hud.showToast(`Shift complete! +${res.paid} UC to bank (+${res.xpGain} XP).`))
+        .catch(() => hud.showToast('Could not complete shift (check energy / job).'))
+        .finally(() => { shiftPaying = false; });
+    }
     if (presenceStarted) presence.updatePosition(feetNow.x, feetNow.y, feetNow.z, player.yaw);
     remotePlayers.update(dt, gfx.camera.position);
     crowd.update(dt, {
