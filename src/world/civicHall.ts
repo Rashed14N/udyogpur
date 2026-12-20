@@ -13,21 +13,21 @@ import type { Materials } from './materials';
  * material (a handful of draw calls); every wall, slab, counter and the lift shaft is solid.
  */
 
-/** The sign above each counter: English, Bangla and the counter's colour. */
+/** The sign above each counter: English-only City Life sign and colour. */
 export const STATION_SIGNS: Record<StationId, { en: string; bn: string; colour: string }> = {
-  register: { en: 'REGISTER YOUR STARTUP', bn: 'স্টার্টআপ নিবন্ধন', colour: '#3f8fd8' },
-  furniture: { en: 'FURNITURE', bn: 'আসবাবপত্র', colour: '#b9773f' },
-  tech: { en: 'TECH', bn: 'প্রযুক্তি', colour: '#38c6f4' },
-  services: { en: 'SERVICES', bn: 'সেবা', colour: '#5fbf7a' },
-  booking: { en: 'BOOK A SPACE', bn: 'জায়গা বুক করুন', colour: '#8c6cf0' },
-  agreements: { en: 'MY AGREEMENTS', bn: 'আমার চুক্তি', colour: '#e06a8a' },
-  'choose-type': { en: 'CHOOSE YOUR BUILDING', bn: 'ভবনের ধরন বাছাই', colour: '#8c6cf0' },
-  'design-rooms': { en: 'DESIGN YOUR ROOMS', bn: 'রুম ডিজাইন', colour: '#b48cf5' },
-  balance: { en: 'BALANCE', bn: 'ব্যালান্স', colour: '#e3b341' },
-  statement: { en: 'STATEMENT', bn: 'হিসাব বিবরণী', colour: '#d9a21f' },
-  daily: { en: 'DAILY COINS', bn: 'দৈনিক কয়েন', colour: '#f0c75e' },
-  lift: { en: 'LIFT', bn: 'লিফট', colour: '#8a96a3' },
-  'type-card': { en: 'BUILDING MODEL', bn: 'ভবনের মডেল', colour: '#8c6cf0' },
+  register: { en: 'APPLY FOR JOBS', bn: '', colour: '#0f766e' },
+  furniture: { en: 'FREELANCE GIGS', bn: '', colour: '#0284c7' },
+  tech: { en: 'CITY ERRANDS', bn: '', colour: '#0ea5e9' },
+  services: { en: 'CITIZEN SERVICES', bn: '', colour: '#16a34a' },
+  booking: { en: 'LICENCES & PERMITS', bn: '', colour: '#7c3aed' },
+  agreements: { en: 'TOWN HALL DESK', bn: '', colour: '#db2777' },
+  'choose-type': { en: 'REPORT A CRIME', bn: '', colour: '#2563eb' },
+  'design-rooms': { en: 'DISPATCH & CASES', bn: '', colour: '#1d4ed8' },
+  balance: { en: 'DEPOSIT / WITHDRAW', bn: '', colour: '#d97706' },
+  statement: { en: 'BANK STATEMENT', bn: '', colour: '#b45309' },
+  daily: { en: '24/7 ATM', bn: '', colour: '#eab308' },
+  lift: { en: 'LIFT', bn: '', colour: '#64748b' },
+  'type-card': { en: 'CITY MODEL', bn: '', colour: '#2563eb' },
 };
 
 export const FONT_EN = '"Segoe UI", system-ui, sans-serif';
@@ -115,20 +115,25 @@ export class CivicHall {
     return { mesh, canvas, tex };
   }
 
-  /** A dark sign with an English line over a Bangla line and a coloured strip. */
+  /** A dark sign with a crisp English title (and optional subtitle) and coloured strip. */
   protected sign(w: number, h: number, en: string, bn: string, colour: string, glow = 0.6): THREE.Mesh {
     return this.canvasPlane(w, h, 512, (g, cw, ch) => {
-      g.fillStyle = '#111821';
+      g.fillStyle = '#0f172a';
       g.fillRect(0, 0, cw, ch);
       g.fillStyle = colour;
       g.fillRect(0, ch - 10, cw, 10);
       g.fillStyle = '#ffffff';
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.font = `700 ${ch * 0.3}px ${FONT_EN}`;
-      g.fillText(en, cw / 2, ch * 0.3, cw - 20);
-      g.font = `600 ${ch * 0.28}px ${FONT_BN}`;
-      g.fillText(bn, cw / 2, ch * 0.68, cw - 20);
+      if (bn) {
+        g.font = `700 ${ch * 0.3}px ${FONT_EN}`;
+        g.fillText(en, cw / 2, ch * 0.3, cw - 20);
+        g.font = `600 ${ch * 0.28}px ${FONT_BN}`;
+        g.fillText(bn, cw / 2, ch * 0.68, cw - 20);
+      } else {
+        g.font = `800 ${ch * 0.36}px ${FONT_EN}`;
+        g.fillText(en, cw / 2, ch * 0.46, cw - 24);
+      }
     }, glow).mesh;
   }
 
@@ -272,16 +277,23 @@ export class CivicHall {
     // Name across the top of the front.
     const nameW = Math.min(30, W - 4);
     const name = this.canvasPlane(nameW, 1.1, 2048, (g, w, h) => {
-      g.fillStyle = '#16202c';
+      g.fillStyle = '#0f172a';
       g.fillRect(0, 0, w, h);
+      g.fillStyle = this.b.colour;
+      g.fillRect(0, h - 10, w, 10);
       g.fillStyle = '#ffffff';
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.font = `700 ${h * 0.36}px ${FONT_EN}`;
-      g.fillText(this.b.en.toUpperCase(), w / 2, h * 0.3, w - 40);
-      g.fillStyle = this.nameAccent();
-      g.font = `600 ${h * 0.34}px ${FONT_BN}`;
-      g.fillText(this.b.bn, w / 2, h * 0.74, w - 40);
+      if (this.b.bn) {
+        g.font = `700 ${h * 0.36}px ${FONT_EN}`;
+        g.fillText(this.b.en.toUpperCase(), w / 2, h * 0.3, w - 40);
+        g.fillStyle = this.nameAccent();
+        g.font = `600 ${h * 0.34}px ${FONT_BN}`;
+        g.fillText(this.b.bn, w / 2, h * 0.74, w - 40);
+      } else {
+        g.font = `800 ${h * 0.48}px ${FONT_EN}`;
+        g.fillText(this.b.en.toUpperCase(), w / 2, h * 0.46, w - 48);
+      }
     }, 0.9);
     name.mesh.position.set((x0 + x1) / 2, this.y(floors) + 0.6, z1 + 0.02);
 
@@ -306,10 +318,15 @@ export class CivicHall {
         g.fillRect(0, 0, 18, h);
         g.fillStyle = '#16202c';
         g.textBaseline = 'middle';
-        g.font = `700 ${h * 0.3}px ${FONT_EN}`;
-        g.fillText(`${f === 0 ? 'G' : f} · ${n.en}`, 40, h * 0.32);
-        g.font = `600 ${h * 0.28}px ${FONT_BN}`;
-        g.fillText(n.bn, 40, h * 0.72);
+        if (n.bn) {
+          g.font = `700 ${h * 0.3}px ${FONT_EN}`;
+          g.fillText(`${f === 0 ? 'G' : f} · ${n.en}`, 40, h * 0.32);
+          g.font = `600 ${h * 0.28}px ${FONT_BN}`;
+          g.fillText(n.bn, 40, h * 0.72);
+        } else {
+          g.font = `800 ${h * 0.36}px ${FONT_EN}`;
+          g.fillText(`${f === 0 ? 'G' : f} · ${n.en}`, 40, h * 0.5);
+        }
       }, 0.25);
       plate.mesh.position.set(cx - 6, this.y(f) + 3.1, z0 + wall + 0.03);
     });

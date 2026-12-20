@@ -75,8 +75,8 @@ const GALLERY = FAMILIES.flatMap((f, row) =>
 
 export const ADMIN: CivicBuilding = {
   id: 'admin',
-  en: 'Udyogpur Admin Building',
-  bn: 'উদ্যোগপুর প্রশাসনিক ভবন',
+  en: 'Police HQ',
+  bn: '',
   x0: -60,
   x1: -28,
   z0: CENTRE.z0,
@@ -86,11 +86,11 @@ export const ADMIN: CivicBuilding = {
   floors: 2,
   gate: { x: -36, w: 3.4 },
   door: { x: -44, w: 4.4, h: 3.2 },
-  colour: '#8c6cf0',
+  colour: '#2563eb',
   wall: 0.3,
   floorNames: [
-    { en: 'Design Gallery', bn: 'ডিজাইন গ্যালারি' },
-    { en: 'Room Planning', bn: 'রুম পরিকল্পনা' },
+    { en: 'Report & Case Desk', bn: '' },
+    { en: 'Dispatch & Investigation', bn: '' },
   ],
   lift: { x: -55.5, z: -68.5, w: 4, d: 4 },
   forecourt: court(-58, -30),
@@ -99,8 +99,8 @@ export const ADMIN: CivicBuilding = {
 
 export const BANK: CivicBuilding = {
   id: 'bank',
-  en: 'Udyogpur Bank',
-  bn: 'উদ্যোগপুর ব্যাংক',
+  en: 'City Bank & ATMs',
+  bn: '',
   x0: 28,
   x1: 60,
   z0: CENTRE.z0,
@@ -110,9 +110,9 @@ export const BANK: CivicBuilding = {
   floors: 1,
   gate: { x: 36, w: 3.4 },
   door: { x: 44, w: 4.4, h: 3.6 },
-  colour: '#e3b341',
+  colour: '#d97706',
   wall: 0.3,
-  floorNames: [{ en: 'Banking Hall', bn: 'ব্যাংকিং হল' }],
+  floorNames: [{ en: 'Banking Hall', bn: '' }],
   lift: null,
   forecourt: court(30, 58),
 };

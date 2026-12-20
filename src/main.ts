@@ -36,7 +36,7 @@ import { LandmarkMarkers } from './world/landmarkSigns';
 import { WorkZone3D } from './world/workZone';
 import { HomeZone3D } from './world/homeZone';
 import { APARTMENTS } from './life/systems';
-import { jobById } from './life/jobs';
+import { JOBS, jobById } from './life/jobs';
 import { landmarkForApartment, landmarkForEmployer } from './life/landmarks';
 import { PhoneUI } from './ui/phone';
 import { LoginModal } from './ui/loginModal';
@@ -674,13 +674,10 @@ async function boot(): Promise<void> {
   const backend = await createBackend();
   const centrePanel = new CentrePanel(backend, occupancy);
   const walletBtn = document.getElementById('wallet-btn')!;
-  let firstState = true;
-  let myStartupId = '';
 
   /** Puts the city's rented plots in step with the shared state (any visitor's change, live). */
   const refreshCity = async (): Promise<void> => {
     if (backend.kind === 'offline') return;
-    const before = new Set(occupancy.bookings.map((b) => b.id));
     const state = await backend.publicState();
     const changed = occupancy.apply(state);
     for (const id of changed) {
@@ -695,21 +692,12 @@ async function boot(): Promise<void> {
       );
     }
     if (changed.size) layout.refreshPlots();
-    centre.setBoard({ startups: state.startups.length, free: PLOTS.filter((p) => p.status === 'available').length, online: true });
-    // Someone else just rented a plot: say so.
-    if (!firstState) {
-      for (const b of occupancy.bookings) {
-        if (before.has(b.id) || b.startupId === myStartupId) continue;
-        hud.showToast(t('toast.liveBooked', { name: occupancy.startupName(b.startupId), id: b.plotId }));
-      }
-    }
-    firstState = false;
+    centre.setBoard({ startups: JOBS.length, free: 147, online: true });
     centrePanel.refresh();
   };
   const refreshMe = async (): Promise<void> => {
     const me = await backend.me();
     centrePanel.me = me;
-    myStartupId = me.startup?.id ?? '';
     walletBtn.classList.toggle('hidden', !me.startup);
     document.getElementById('wallet-text')!.textContent = coinText(me.balance);
     centrePanel.refresh();
@@ -724,7 +712,7 @@ async function boot(): Promise<void> {
     .catch((e: unknown) => {
       if (e instanceof BackendError && e.message !== 'offline') centrePanel.offlineReason = e.message;
       void refreshCity().catch(() => {}); // the city can still be read before signing in
-      centre.setBoard({ startups: 0, free: PLOTS.filter((p) => p.status === 'available').length, online: false });
+      centre.setBoard({ startups: JOBS.length, free: 147, online: false });
     });
   let pending: ReturnType<typeof setTimeout> | null = null;
   backend.subscribe(() => {
@@ -770,7 +758,10 @@ async function boot(): Promise<void> {
   };
   centrePanel.onTrack = (event, data) => analytics.track(event, data);
   centrePanel.onToast = (text) => hud.showToast(text);
-  walletBtn.addEventListener('click', () => openCentre('balance'));
+  walletBtn.addEventListener('click', () => {
+    document.exitPointerLock?.();
+    phone.openApp('bank');
+  });
 
   /** The counter in front of the visitor, inside a civic building. */
   const findStation = (): Station | null => {
@@ -926,7 +917,24 @@ async function boot(): Promise<void> {
     else if (target) target.activate();
     else if (npc >= 0) talkTo(npc);
     else if (seatTarget >= 0) sitDown(seatTarget);
-    else if (station) openCentre(station.id, { typeId: station.typeId });
+    else if (station) {
+      const id = station.id;
+      if (id === 'lift' || id === 'type-card') {
+        openCentre(id, { typeId: station.typeId });
+      } else if (id === 'balance' || id === 'statement' || id === 'daily') {
+        document.exitPointerLock?.();
+        phone.openApp('bank');
+      } else if (id === 'choose-type' || id === 'design-rooms') {
+        document.exitPointerLock?.();
+        phone.openApp('police');
+      } else if (id === 'furniture') {
+        document.exitPointerLock?.();
+        phone.openApp('gigs');
+      } else {
+        document.exitPointerLock?.();
+        phone.openApp('jobs');
+      }
+    }
     else if (plotLift) openCentre('lift', { plotId: plotLift });
     else if (plotSign) {
       centrePanel.pickPlot(plotSign.id);

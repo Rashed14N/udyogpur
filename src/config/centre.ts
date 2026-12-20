@@ -8,8 +8,8 @@
 import { PLAZA_EDGE_Z } from './park';
 
 export const CENTRE = {
-  en: 'Udyogpur City Center',
-  bn: 'উদ্যোগপুর সিটি সেন্টার',
+  en: 'Job Centre & Town Hall',
+  bn: '',
   x0: -22,
   x1: 22,
   /** North (back) and south (front) walls. */
@@ -24,7 +24,7 @@ export const CENTRE = {
   gate: { x: -12, w: 3.4 },
   /** The front door in the middle of the south face. */
   door: { x: 0, w: 4.4, h: 3.2 },
-  colour: '#3f8fd8',
+  colour: '#0f766e',
   wall: 0.3,
 } as const;
 
@@ -32,9 +32,9 @@ export const CENTRE = {
 export const floorY = (f: number): number => CENTRE.y0 + f * CENTRE.floorH;
 
 export const FLOOR_NAMES = [
-  { en: 'Registration Hall', bn: 'নিবন্ধন হল' },
-  { en: 'Business Market', bn: 'বিজনেস মার্কেট' },
-  { en: 'Booking & Agreement Office', bn: 'বুকিং ও চুক্তি অফিস' },
+  { en: 'Job Applications', bn: '' },
+  { en: 'Freelance & Services', bn: '' },
+  { en: 'Licensing & Town Hall', bn: '' },
 ] as const;
 
 /** The lift: a shaft in the back-left corner; its call panel faces into the hall on every floor. */

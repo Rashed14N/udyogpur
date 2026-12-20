@@ -37,12 +37,24 @@ export class BankHall extends CivicHall {
     this.box(3.0, 3.0, 0.1, cx + 8, y + 1.8, zw + 0.35, steel, false);
     this.box(0.9, 0.12, 0.12, cx + 8, y + 1.8, zw + 0.46, brass, false);
     this.box(0.12, 0.9, 0.12, cx + 8, y + 1.8, zw + 0.46, brass, false);
-    // A gold band under the parapet, and two plants by the door.
+    // A gold band under the parapet, two plants, and 2 glowing 24/7 ATM kiosks by the door.
     this.box(x1 - x0, 0.16, 0.06, cx, this.y(1) - 0.4, this.b.z1 + 0.02, brass, false);
+    const atmBody = this.mats.cladding('#1e293b');
+    const atmScreen = this.mats.emissive('#22d3ee', 1.4);
+    const atmSlot = this.mats.darkMetal();
     for (const sx of [-1, 1]) {
       const p = itemModel('plant', '#3f8a3f');
       p.position.set(this.b.door.x + sx * 4, y, this.b.z1 - 2);
       this.root.add(p);
+
+      // Outdoor ATM kiosk flanking the main entrance.
+      const ax = this.b.door.x + sx * 7.2;
+      const az = this.b.z1 + 0.55;
+      this.box(1.1, 2.0, 0.65, ax, y + 1.0, az, atmBody, true);
+      this.box(0.75, 0.48, 0.04, ax, y + 1.38, az + 0.34, atmScreen, false);
+      this.box(0.45, 0.06, 0.06, ax, y + 0.98, az + 0.34, atmSlot, false);
+      const atmSign = this.sign(1.05, 0.32, '24/7 ATM', '', '#d97706', 0.8);
+      atmSign.position.set(ax, y + 1.82, az + 0.34);
     }
   }
 }

@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import { civicById } from '../config/civic';
 import type { Physics } from '../core/physics';
 import type { ItemModel } from '../economy/catalog';
-import { CivicHall, FONT_BN, FONT_EN } from './civicHall';
+import { CivicHall, FONT_EN } from './civicHall';
 import type { Materials } from './materials';
 import { itemModel } from './tenantBuilding';
 
@@ -40,8 +40,8 @@ export class CityCentre extends CivicHall {
       p.position.set(x, this.y(f), -50);
       this.root.add(p);
     }
-    // The wallet moved to the Bank, next door to the east: a sign on the ground floor's east wall.
-    const toBank = this.sign(3.2, 1.0, 'WALLET & DAILY COINS → BANK', 'ওয়ালেট ও দৈনিক কয়েন → ব্যাংক', '#e3b341', 0.7);
+    // Directional sign to City Bank next door.
+    const toBank = this.sign(3.4, 0.9, 'DEPOSIT CASH & ATMs → CITY BANK', '', '#d97706', 0.7);
     toBank.position.set(this.b.x1 - this.b.wall - 0.03, this.y(0) + 2.2, -52);
     toBank.rotation.y = -Math.PI / 2;
     toBank.name = 'to-bank-sign';
@@ -52,32 +52,35 @@ export class CityCentre extends CivicHall {
     }
   }
 
-  /** The live board: how many startups, how many plots are free, and whether bookings are live. */
+  /** Live Job Centre board: open job roles, vacant slots, and online status. */
   setBoard(s: { startups: number; free: number; online: boolean }): void {
     for (const b of this.boards) {
       const g = b.canvas.getContext('2d')!;
       const { width: w, height: h } = b.canvas;
-      g.fillStyle = '#0d141d';
+      g.fillStyle = '#0f172a';
       g.fillRect(0, 0, w, h);
+      g.fillStyle = '#0f766e';
+      g.fillRect(0, 0, w, 12);
       g.textAlign = 'left';
       g.textBaseline = 'middle';
-      g.fillStyle = s.online ? '#5fd38a' : '#e0a040';
+      g.fillStyle = s.online ? '#34d399' : '#f59e0b';
       g.beginPath();
-      g.arc(54, 64, 16, 0, Math.PI * 2);
+      g.arc(54, 68, 16, 0, Math.PI * 2);
       g.fill();
       g.font = `700 40px ${FONT_EN}`;
-      g.fillText(s.online ? 'LIVE · সরাসরি' : 'OFFLINE · অফলাইন', 86, 66);
+      g.fillText(s.online ? 'JOB CENTRE · LIVE' : 'JOB CENTRE · CITY DESK', 86, 70);
       g.fillStyle = '#ffffff';
-      g.font = `800 120px ${FONT_EN}`;
+      g.font = `800 116px ${FONT_EN}`;
       g.fillText(String(s.startups), 40, 210);
       g.fillText(String(s.free), 540, 210);
-      g.fillStyle = '#9fb3c8';
+      g.fillStyle = '#94a3b8';
       g.font = `600 34px ${FONT_EN}`;
-      g.fillText('startups · স্টার্টআপ', 40, 300);
-      g.fillText('plots free · খালি প্লট', 540, 300);
-      g.font = `500 30px ${FONT_BN}`;
-      g.fillText('রেজিস্টার করুন নিচতলায় · বুক করুন তিনতলায়', 40, 400);
-      g.fillText('ওয়ালেট ও দৈনিক কয়েন: পাশের ব্যাংকে', 40, h - 24);
+      g.fillText('active jobs', 40, 300);
+      g.fillText('open vacancies', 540, 300);
+      g.fillStyle = '#cbd5e1';
+      g.font = `500 30px ${FONT_EN}`;
+      g.fillText('Press E at any desk or press P to open Phone → Jobs', 40, 396);
+      g.fillText('Deposit pocket cash safely next door at City Bank', 40, h - 28);
       b.tex.needsUpdate = true;
     }
   }
