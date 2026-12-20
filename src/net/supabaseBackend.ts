@@ -6,6 +6,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { AgreementSnapshot } from '../economy/agreement';
 import type { Space } from '../economy/catalog';
+import type { FloorPlan, RoomSpec } from '../economy/rooms';
 import { statementPage, type StatementFilter, type StatementPage } from '../economy/statement';
 import { dhakaToday } from '../economy/time';
 import { BackendError, ERROR_CODES, type Backend, type Booking, type ErrorCode, type LedgerEntry, type MyState, type PublicState, type RegisterInput, type Startup } from './types';
@@ -77,21 +78,22 @@ export class SupabaseBackend implements Backend {
     // Settle expired bookings first (works before sign-in too), then read the city.
     const settled = await this.db.rpc('refresh');
     const today = settled.error ? dhakaToday() : str(settled.data);
-    const [startups, bookings, orders, services, designs] = await Promise.all([
+    const [startups, bookings, orders, services, designs, plans] = await Promise.all([
       this.db.from('startups').select('*').limit(5000),
       this.db.from('bookings').select('*').eq('status', 'active').gt('ends_on', today).limit(5000),
       this.db.from('orders').select('*').limit(20000),
       this.db.from('service_slots').select('service_id, day, slot, startup_id').gte('day', today).limit(5000),
       this.db.from('plot_designs').select('plot_id, type_id').limit(5000),
+      this.db.from('floor_plans').select('plot_id, floor, rooms').limit(20000),
     ]);
-    for (const r of [startups, bookings, orders, services, designs]) if (r.error) fail(r.error);
+    for (const r of [startups, bookings, orders, services, designs, plans]) if (r.error) fail(r.error);
     return {
       startups: (startups.data as Row[]).map(toStartup),
       bookings: (bookings.data as Row[]).map(toBooking),
       orders: (orders.data as Row[]).map((r) => ({ id: str(r.id), startupId: str(r.startup_id), itemId: str(r.item_id), qty: Number(r.qty), price: Number(r.price), createdAt: str(r.created_at) })),
       services: (services.data as Row[]).map((r) => ({ serviceId: str(r.service_id), day: str(r.day), slot: Number(r.slot), startupId: str(r.startup_id) })),
       designs: (designs.data as Row[]).map((r) => ({ plotId: str(r.plot_id), typeId: str(r.type_id) })),
-      plans: [], // Task 4 reads floor_plans here
+      plans: (plans.data as Row[]).map((r): FloorPlan => ({ plotId: str(r.plot_id), floor: Number(r.floor), rooms: Array.isArray(r.rooms) ? (r.rooms as RoomSpec[]).map((x) => ({ kind: x.kind, size: x.size })) : [] })),
       today,
     };
   }
@@ -144,9 +146,8 @@ export class SupabaseBackend implements Backend {
     await this.rpc('choose_building_type', { p_plot: plotId, p_type: typeId });
   }
 
-  /** Task 4 replaces this with the save_floor_plan call. */
-  async saveFloorPlan(): Promise<void> {
-    throw new BackendError('offline');
+  async saveFloorPlan(plotId: string, floor: number, rooms: RoomSpec[]): Promise<void> {
+    await this.rpc('save_floor_plan', { p_plot: plotId, p_floor: floor, p_rooms: rooms.map((r) => ({ kind: r.kind, size: r.size })) });
   }
 
   async buyItem(itemId: string, qty: number): Promise<void> {
@@ -174,7 +175,7 @@ export class SupabaseBackend implements Backend {
 
   subscribe(cb: () => void): () => void {
     const ch = this.db.channel('udyogpur-city');
-    for (const table of ['startups', 'bookings', 'orders', 'service_slots', 'plot_designs']) ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => cb());
+    for (const table of ['startups', 'bookings', 'orders', 'service_slots', 'plot_designs', 'floor_plans']) ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => cb());
     ch.subscribe();
     return () => void this.db.removeChannel(ch);
   }

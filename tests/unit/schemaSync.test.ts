@@ -1,5 +1,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { BUILDING_TYPES } from '../../src/economy/buildingTypes';
+import { ROOM_FEE, ROOM_KINDS } from '../../src/economy/rooms';
+import { usableArea } from '../../src/economy/roomPacker';
 import { GEN_BEGIN, GEN_END, generatedSql } from '../../src/net/schemaGen';
 
 const FILE = new URL('../../supabase/schema.sql', import.meta.url);
@@ -60,7 +63,7 @@ describe('supabase/schema.sql', () => {
     expect(sql).toMatch(/grant execute on function public\.choose_building_type\(text, text\) to authenticated/);
     expect(sql).toMatch(/revoke all on function public\.choose_building_type\(text, text\) from public/);
     expect(sql).not.toMatch(/create policy "[^"]*" on public\.plot_designs for (insert|update|delete|all)/);
-    expect(sql).toMatch(/'plot_designs'\]/);
+    expect(sql).toMatch(/'plot_designs', 'floor_plans'\]/);
     for (const code of ["'locked'", "'floors'", "'no_space'", "'funds'", "'bad_input'"]) expect(sql.slice(sql.indexOf('function public.choose_building_type'))).toContain(`raise exception ${code}`);
   });
 
@@ -91,5 +94,32 @@ describe('supabase/schema.sql', () => {
     const lock = body.indexOf("hashtext('plot:'");
     expect(lock).toBeGreaterThan(-1);
     expect(body.indexOf('plot_floors(p_plot)')).toBeGreaterThan(lock);
+  });
+  it('puts the room rules in the generated block: kinds, sizes, fee, limits and the usable area of every type', () => {
+    const gen = generatedSql();
+    for (const k of ROOM_KINDS) expect(gen).toContain(`('${k.id}')`);
+    expect((gen.match(/insert into public\.room_kinds[\s\S]*?on conflict/)?.[0].match(/\('[a-z-]+'\)/g) ?? []).length).toBe(12);
+    expect(gen).toContain(`select ${ROOM_FEE} \$\$`);
+    expect(gen).toContain('select array[12, 6]');
+    expect(gen).toContain("when 'S' then 16 when 'M' then 24 when 'L' then 48");
+    const area = gen.slice(gen.indexOf('insert into public.type_floor_area'));
+    for (const t of BUILDING_TYPES) expect(area).toContain(`('${t.id}', ${Number(usableArea(t).toFixed(4))})`);
+  });
+
+  it('defines floor_plans, save_floor_plan and the clearing', () => {
+    const sql = readFileSync(FILE, 'utf8');
+    expect(sql).toMatch(/create table if not exists public\.floor_plans/);
+    expect(sql).toMatch(/create policy "read floor plans" on public\.floor_plans for select to anon, authenticated using \(true\)/);
+    expect(sql).not.toMatch(/create policy "[^"]*" on public\.floor_plans for (insert|update|delete|all)/);
+    expect(sql).toMatch(/grant execute on function public\.save_floor_plan\(text, int, jsonb\) to authenticated/);
+    expect(sql).toMatch(/revoke all on function public\.save_floor_plan\(text, int, jsonb\) from public/);
+    expect(sql).toMatch(/'plot_designs', 'floor_plans'\]/);
+    const fn = sql.slice(sql.indexOf('function public.save_floor_plan'), sql.indexOf('function public.buy_item'));
+    for (const code of ['no_space', 'bad_input', 'too_many', 'too_big', 'no_washroom', 'funds']) expect(fn).toContain(`raise exception '${code}'`);
+    expect(fn).toContain("'build', 'fitout:' || p_plot || ':' || p_floor");
+    const choose = sql.slice(sql.indexOf('function public.choose_building_type'), sql.indexOf('function public.save_floor_plan'));
+    expect(choose).toContain('delete from floor_plans where plot_id = p_plot');
+    const clear = sql.slice(sql.indexOf('function public.clear_empty_designs'), sql.indexOf('function public.settle_expired'));
+    expect(clear).toContain('delete from floor_plans');
   });
 });

@@ -155,6 +155,16 @@ create table if not exists public.plot_designs (
   chosen_at timestamptz not null default now()
 );
 
+-- The rooms a startup designed for one floor of a plot (a list of {kind, size}). Written only by save_floor_plan.
+create table if not exists public.floor_plans (
+  plot_id text not null references public.plots (id) on delete cascade,
+  floor int not null check (floor >= 0),
+  startup_id uuid references public.startups (id) on delete set null,
+  rooms jsonb not null,
+  updated_at timestamptz not null default now(),
+  primary key (plot_id, floor)
+);
+
 -- BEGIN GENERATED (npm run db:sql)
 insert into public.plots (id, main_street, reserved) values
   ('C-01', true, true),
@@ -490,6 +500,65 @@ create or replace function public.price_rent(p_space text, p_floors int, p_mult 
 $$;
 create or replace function public.price_welcome() returns int language sql immutable as $$ select 10000 $$;
 create or replace function public.price_daily() returns int language sql immutable as $$ select 500 $$;
+create table if not exists public.room_kinds (id text primary key);
+insert into public.room_kinds (id) values
+  ('open-office'),
+  ('private-office'),
+  ('meeting'),
+  ('reception'),
+  ('pantry'),
+  ('lounge'),
+  ('lab'),
+  ('storeroom'),
+  ('server'),
+  ('washroom'),
+  ('prayer'),
+  ('showroom')
+on conflict (id) do nothing;
+delete from public.room_kinds where id not in ('open-office', 'private-office', 'meeting', 'reception', 'pantry', 'lounge', 'lab', 'storeroom', 'server', 'washroom', 'prayer', 'showroom');
+create table if not exists public.type_floor_area (type_id text primary key references public.building_types (id), area numeric not null);
+insert into public.type_floor_area (type_id, area) values
+  ('glass-1', 182.25),
+  ('glass-2', 235.4435),
+  ('glass-3', 340.4435),
+  ('glass-4', 461.4435),
+  ('glass-5', 657.4435),
+  ('brick-1', 209.25),
+  ('brick-2', 235.4435),
+  ('brick-3', 340.4435),
+  ('brick-4', 461.4435),
+  ('brick-5', 657.4435),
+  ('workshop-1', 333.25),
+  ('workshop-2', 446.25),
+  ('workshop-3', 575.25),
+  ('workshop-4', 684.4435),
+  ('workshop-5', 845.4435),
+  ('bazaar-1', 149.4435),
+  ('bazaar-2', 211.4435),
+  ('bazaar-3', 281.4435),
+  ('bazaar-4', 359.4435),
+  ('bazaar-5', 480.4435),
+  ('eco-1', 182.25),
+  ('eco-2', 235.4435),
+  ('eco-3', 340.4435),
+  ('eco-4', 461.4435),
+  ('eco-5', 657.4435),
+  ('mall-1', 446.2035),
+  ('mall-2', 531.2035),
+  ('mall-3', 593.2035),
+  ('mall-4', 711.2035),
+  ('mall-5', 971.2035)
+on conflict (type_id) do update set area = excluded.area;
+alter table public.room_kinds enable row level security;
+alter table public.type_floor_area enable row level security;
+create or replace function public.room_size_area(p_kind text, p_size text) returns int language sql stable set search_path = public as $$
+  select case when exists (select 1 from room_kinds where id = p_kind) then (case p_size when 'S' then 16 when 'M' then 24 when 'L' then 48 end) end
+$$;
+create or replace function public.floor_usable_area(p_plot text, p_floor int) returns numeric language sql stable set search_path = public as $$
+  select area from type_floor_area where type_id = plot_type_id(p_plot)
+$$;
+create or replace function public.room_fee() returns int language sql immutable as $$ select 150 $$;
+create or replace function public.room_limits() returns int[] language sql immutable as $$ select array[12, 6] $$;
 -- END GENERATED
 
 -- --------------------------------------------------------------- security ---
@@ -505,6 +574,7 @@ alter table public.orders enable row level security;
 alter table public.service_slots enable row level security;
 alter table public.building_types enable row level security;
 alter table public.plot_designs enable row level security;
+alter table public.floor_plans enable row level security;
 
 -- Everyone (even before signing in) may read the city: plots, prices, startups, bookings, orders, slots.
 drop policy if exists "read plots" on public.plots;
@@ -521,6 +591,8 @@ drop policy if exists "read building types" on public.building_types;
 create policy "read building types" on public.building_types for select to anon, authenticated using (true);
 drop policy if exists "read plot designs" on public.plot_designs;
 create policy "read plot designs" on public.plot_designs for select to anon, authenticated using (true);
+drop policy if exists "read floor plans" on public.floor_plans;
+create policy "read floor plans" on public.floor_plans for select to anon, authenticated using (true);
 drop policy if exists "read slots" on public.service_slots;
 create policy "read slots" on public.service_slots for select to anon, authenticated using (true);
 -- Only your own wallet, ledger and agreements.
@@ -533,6 +605,7 @@ create policy "own agreements" on public.agreements for select to authenticated 
 -- No insert / update / delete policies: tables change only through the functions below.
 grant usage on schema public to anon, authenticated;
 grant select on public.plots, public.catalog, public.startups, public.bookings, public.orders, public.service_slots to anon, authenticated;
+grant select on public.floor_plans to anon, authenticated;
 grant select on public.wallets, public.ledger, public.agreements to authenticated;
 
 -- -------------------------------------------------------------- helpers ---
@@ -558,11 +631,16 @@ begin
   return bal;
 end $$;
 
--- A plot with nobody on it goes back to the default type.
+-- A plot with nobody on it goes back to the default type. A floor nobody rents any more loses its room plan
+-- ('whole' covers every floor, 'floor:N' covers floor N).
 create or replace function public.clear_empty_designs() returns void
-language sql security definer set search_path = public as $$
-  delete from plot_designs d where not exists (select 1 from bookings b where b.plot_id = d.plot_id and b.status = 'active')
-$$;
+language plpgsql security definer set search_path = public as $$
+begin
+  delete from plot_designs d where not exists (select 1 from bookings b where b.plot_id = d.plot_id and b.status = 'active');
+  delete from floor_plans f where not exists (
+    select 1 from bookings b where b.plot_id = f.plot_id and b.status = 'active' and (b.space = 'whole' or b.space = 'floor:' || f.floor)
+  );
+end $$;
 
 -- Ends bookings whose end day has come and returns each deposit exactly once.
 create or replace function public.settle_expired() returns void
@@ -759,6 +837,57 @@ begin
   update bookings set rent = v_new, deposit = v_new where id = b.id;
   insert into plot_designs (plot_id, type_id, chosen_by) values (p_plot, p_type, uid)
     on conflict (plot_id) do update set type_id = excluded.type_id, chosen_by = excluded.chosen_by, chosen_at = now();
+  -- A new type has a new floor shape: the old room plans no longer apply.
+  delete from floor_plans where plot_id = p_plot;
+end $$;
+
+-- A tenant designs the rooms of a floor they rent. Same rules, same order, as LocalBackend.saveFloorPlan
+-- (except that the shape check, no_fit, needs the packer: here the summed area stands in for it).
+-- Only rooms new or changed in kind or size (compared as multisets) are charged; no refunds.
+create or replace function public.save_floor_plan(p_plot text, p_floor int, p_rooms jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  s startups; pl plots; b bookings;
+  v_count int; v_area numeric; v_fee int; v_list jsonb; bal int;
+begin
+  s := me_startup();
+  perform settle_expired();
+  if p_plot is null or p_floor is null then raise exception 'no_space'; end if;
+  perform pg_advisory_xact_lock(hashtext('owner:' || uid::text));
+  perform pg_advisory_xact_lock(hashtext('plot:' || p_plot));
+  select * into pl from plots where id = p_plot;
+  select * into b from bookings where startup_id = s.id and status = 'active' and plot_id = p_plot for update;
+  if pl.id is null or pl.main_street or b.id is null or p_floor < 0 or p_floor >= plot_floors(p_plot) then raise exception 'no_space'; end if;
+  if b.space <> 'whole' and b.space <> 'floor:' || p_floor then raise exception 'no_space'; end if;
+  if p_rooms is null or jsonb_typeof(p_rooms) <> 'array' then raise exception 'bad_input'; end if;
+  v_count := jsonb_array_length(p_rooms);
+  if v_count > (room_limits())[1] then raise exception 'too_many'; end if;
+  if exists (select 1 from jsonb_array_elements(p_rooms) e where room_size_area(e ->> 'kind', e ->> 'size') is null) then raise exception 'bad_input'; end if;
+  select coalesce(sum(room_size_area(e ->> 'kind', e ->> 'size')), 0) into v_area from jsonb_array_elements(p_rooms) e;
+  if v_area > floor_usable_area(p_plot, p_floor) then raise exception 'too_big'; end if;
+  if v_count > (room_limits())[2] and not exists (select 1 from jsonb_array_elements(p_rooms) e where e ->> 'kind' = 'washroom') then raise exception 'no_washroom'; end if;
+  -- The fee: rooms of the new list with no match (kind and size) in the old list.
+  with n as (
+    select e ->> 'kind' as k, e ->> 'size' as z, row_number() over (partition by e ->> 'kind', e ->> 'size') as rn
+    from jsonb_array_elements(p_rooms) e
+  ), o as (
+    select e ->> 'kind' as k, e ->> 'size' as z, row_number() over (partition by e ->> 'kind', e ->> 'size') as rn
+    from jsonb_array_elements(coalesce((select fp.rooms from floor_plans fp where fp.plot_id = p_plot and fp.floor = p_floor), '[]'::jsonb)) e
+  )
+  select count(*)::int * room_fee() into v_fee
+  from n where not exists (select 1 from o where o.k = n.k and o.z = n.z and o.rn = n.rn);
+  select balance into bal from wallets where user_id = uid for update;
+  if bal < v_fee then raise exception 'funds'; end if;
+  if v_fee > 0 then perform pay(uid, -v_fee, 'build', 'fitout:' || p_plot || ':' || p_floor); end if;
+  if v_count = 0 then
+    delete from floor_plans where plot_id = p_plot and floor = p_floor;
+  else
+    select jsonb_agg(jsonb_build_object('kind', t.e ->> 'kind', 'size', t.e ->> 'size') order by t.i) into v_list
+    from jsonb_array_elements(p_rooms) with ordinality as t(e, i);
+    insert into floor_plans (plot_id, floor, startup_id, rooms) values (p_plot, p_floor, s.id, v_list)
+      on conflict (plot_id, floor) do update set startup_id = excluded.startup_id, rooms = excluded.rooms, updated_at = now();
+  end if;
 end $$;
 
 create or replace function public.buy_item(p_item text, p_qty int) returns void
@@ -809,6 +938,7 @@ revoke all on function public.book_space(text, text, int, text) from public;
 revoke all on function public.renew_booking(int, text) from public;
 revoke all on function public.end_booking() from public;
 revoke all on function public.choose_building_type(text, text) from public;
+revoke all on function public.save_floor_plan(text, int, jsonb) from public;
 revoke all on function public.buy_item(text, int) from public;
 revoke all on function public.book_service(text, date, int) from public;
 grant execute on function public.refresh() to anon, authenticated;
@@ -818,6 +948,7 @@ grant execute on function public.book_space(text, text, int, text) to authentica
 grant execute on function public.renew_booking(int, text) to authenticated;
 grant execute on function public.end_booking() to authenticated;
 grant execute on function public.choose_building_type(text, text) to authenticated;
+grant execute on function public.save_floor_plan(text, int, jsonb) to authenticated;
 grant execute on function public.buy_item(text, int) to authenticated;
 grant execute on function public.book_service(text, date, int) to authenticated;
 
@@ -826,7 +957,7 @@ grant execute on function public.book_service(text, date, int) to authenticated;
 do $$
 declare t text;
 begin
-  foreach t in array array['startups', 'bookings', 'orders', 'service_slots', 'plot_designs'] loop
+  foreach t in array array['startups', 'bookings', 'orders', 'service_slots', 'plot_designs', 'floor_plans'] loop
     if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);
     end if;

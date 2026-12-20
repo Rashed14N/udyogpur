@@ -6,6 +6,8 @@
 import { PLOTS } from '../config/cityPlan';
 import { BUILDING_TYPES, DEFAULT_TYPE_ID } from '../economy/buildingTypes';
 import { CATALOG, PRICES } from '../economy/catalog';
+import { MAX_ROOMS, ROOM_DIMS, ROOM_FEE, ROOM_KINDS, WASHROOM_FROM } from '../economy/rooms';
+import { usableArea } from '../economy/roomPacker';
 import { reservedPlotIds } from './localBackend';
 
 export const GEN_BEGIN = '-- BEGIN GENERATED (npm run db:sql)';
@@ -18,6 +20,10 @@ export function generatedSql(): string {
   const plots = PLOTS.map((p) => `  (${q(p.id)}, ${p.street}, ${reserved.has(p.id)})`).join(',\n');
   const types = BUILDING_TYPES.map((t) => `  (${q(t.id)}, ${q(t.family)}, ${t.floors}, ${t.fee}, ${t.rentMultiplier})`).join(',\n');
   const items = CATALOG.map((i) => `  (${q(i.id)}, ${q(i.kind)}, ${i.price})`).join(',\n');
+  const kinds = ROOM_KINDS.map((k) => `  (${q(k.id)})`).join(',\n');
+  const sizes = (Object.keys(ROOM_DIMS) as (keyof typeof ROOM_DIMS)[]).map((z) => `when ${q(z)} then ${ROOM_DIMS[z].depth * ROOM_DIMS[z].width}`).join(' ');
+  // usableArea is the packer's floor area inside the walls; rounded to 4 places to drop float noise.
+  const areas = BUILDING_TYPES.map((t) => `  (${q(t.id)}, ${Number(usableArea(t).toFixed(4))})`).join(',\n');
   return [
     GEN_BEGIN,
     `insert into public.plots (id, main_street, reserved) values\n${plots}\non conflict (id) do update set main_street = excluded.main_street, reserved = excluded.reserved;`,
@@ -31,6 +37,17 @@ export function generatedSql(): string {
     `create or replace function public.price_rent(p_space text, p_floors int, p_mult numeric, p_main boolean) returns int language sql immutable as $$\n  select round((case when p_space = 'whole' then ${PRICES.WHOLE_PER_FLOOR} * p_floors else ${PRICES.FLOOR} end) * p_mult * (case when p_main then ${PRICES.MAIN_STREET} else 1 end))::int\n$$;`,
     `create or replace function public.price_welcome() returns int language sql immutable as $$ select ${PRICES.WELCOME} $$;`,
     `create or replace function public.price_daily() returns int language sql immutable as $$ select ${PRICES.DAILY} $$;`,
+    `create table if not exists public.room_kinds (id text primary key);`,
+    `insert into public.room_kinds (id) values\n${kinds}\non conflict (id) do nothing;`,
+    `delete from public.room_kinds where id not in (${ROOM_KINDS.map((k) => q(k.id)).join(', ')});`,
+    `create table if not exists public.type_floor_area (type_id text primary key references public.building_types (id), area numeric not null);`,
+    `insert into public.type_floor_area (type_id, area) values\n${areas}\non conflict (type_id) do update set area = excluded.area;`,
+    `alter table public.room_kinds enable row level security;`,
+    `alter table public.type_floor_area enable row level security;`,
+    `create or replace function public.room_size_area(p_kind text, p_size text) returns int language sql stable set search_path = public as $$\n  select case when exists (select 1 from room_kinds where id = p_kind) then (case p_size ${sizes} end) end\n$$;`,
+    `create or replace function public.floor_usable_area(p_plot text, p_floor int) returns numeric language sql stable set search_path = public as $$\n  select area from type_floor_area where type_id = plot_type_id(p_plot)\n$$;`,
+    `create or replace function public.room_fee() returns int language sql immutable as $$ select ${ROOM_FEE} $$;`,
+    `create or replace function public.room_limits() returns int[] language sql immutable as $$ select array[${MAX_ROOMS}, ${WASHROOM_FROM}] $$;`,
     GEN_END,
   ].join('\n');
 }
