@@ -16,7 +16,9 @@
 | **Current Milestone** | **City v2 Phases 1–3 complete** · Phase 4 (*Rooms on Demand*) planned next |
 | **Database Schema** | **v3** (`supabase/schema.sql`) |
 | **Verified Health** | `npm run typecheck` passes cleanly · `npm run test:unit` passes **19 test files / 183 tests** (verified `2026-12-20`) |
-| **Version Control** | **Not currently a git repository** — back up files before major refactors, or run `git init` |
+| **Version Control** | Git, branch `main`, remote `https://github.com/Rashed14N/udyogpur` (initial commit `b558bb8`) |
+| **Live Site** | https://udyogpur.vercel.app (Vercel Hobby, auto-deploys on push to `main`); works on mobile and desktop |
+| **Other docs** | [CHECKLIST.md](CHECKLIST.md) (what is left) · [AGENTS.md](AGENTS.md) (rules for other AI assistants) |
 
 ---
 
@@ -171,6 +173,9 @@ All standard `48 × 40 m` plots (outside Main Street) can be built as any of **3
   Added `buildingTypes.ts`, `TypedBuilding`, `typedLayout.ts`, 6 exterior family modules (including the 6–15 floor Super Mall with atrium, decorative escalators, and working lift), the Admin Building's 1:30 Design Gallery, `choose_building_type` repricing RPC, and an in-place DB migration (`ground`/`first` → `floor:0`/`floor:1`, no data reset).
   - Docs: [2026-12-19-city-v2-phase3-building-types.md](docs/superpowers/plans/2026-12-19-city-v2-phase3-building-types.md)
 
+- **`2026-12-20` — Git, GitHub and Vercel deploy:**
+  Initialised git, pushed to GitHub, deployed on Vercel (Ready). Added `CHECKLIST.md`, `AGENTS.md`, `vercel.json` (1-year immutable cache for `/assets/*`). `npm run build` passes (9.1 MB raw, 2.4 MB brotli; `rapier` 1.17 MB and `three` 277 kB brotli are the big files). Supabase env vars and live tests are still to do.
+
 ---
 
 ## Planned / Upcoming Roadmap
@@ -226,8 +231,18 @@ Keep game data in these pure modules — 3D builders, UI panels, SQL generation,
 5. **No z-fighting & draw-call discipline:** Never place overlapping coplanar surfaces of different materials (guarded by `tests/unit/helpers/coplanar.ts`). Target budgets: outside spawn `≤ ~1,773` draw calls; inside Admin Building `≤ 300`.
 6. **Clean disposal:** Streamed buildings must call `dispose()` to remove meshes, materials, lights, textures, and Rapier colliders — leaving no invisible walls behind.
 7. **Three.js r187 shadow map:** `PCFSoftShadowMap` was removed in r187; use `PCFShadowMap` (already configured).
-8. **No git repository:** This workspace has no `.git` folder. Make explicit backups before large refactors, or initialize git when ready.
+8. **Git and deploys:** Pushing to `main` deploys to production on Vercel. Use a branch for risky work (Vercel makes a preview URL per branch). Never commit `.env`.
 9. **Play-coin disclaimer:** Udyog Coin (UC) is strictly an in-city play coin (cannot be bought, sold, or withdrawn). Agreements are in-city documents, not legally binding contracts.
+
+### Deployment & Hosting Notes (learned 2026-12-20)
+- **Vercel env vars:** set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in Project → Settings → Environment Variables, then redeploy (values are baked in at build time).
+- **Request counts:** Vercel counts every file, so one first visit is about 30–40 CDN requests and about 2 MB. Hobby limits (about 1M requests and 100 GB a month; verify on Vercel's pricing page) allow roughly 850 first visits a day; returning visitors cost much less because of caching.
+- **Supabase free tier:** about 200 concurrent Realtime connections is the real ceiling for "people online at once".
+- **Pro plan:** Vercel Pro is \$20/month per seat and is needed for commercial use.
+- **Network issues:** some Bangladeshi networks timed out or blocked `*.vercel.app` (403 "request was blocked" / `ERR_CONNECTION_TIMED_OUT`) even though the Vercel Firewall showed 0 denied requests. Try another network, a VPN or DNS `1.1.1.1`; a custom domain may avoid it.
+- **Thumbnail message:** Vercel's preview screenshot showed "WebAssembly is not defined"; it is the screenshot bot, the real site works.
+- **Device guide (estimate, not benchmarked):** needs WebGL2 + WebAssembly. Low quality for old phones, Medium for mid-range, High for laptops with a GPU. Never measured on real devices yet.
+- **Cache:** `vercel.json` gives `/assets/*` a 1-year immutable cache; `public/sw.js` is cache-first for `/assets/*` and network-first for pages.
 
 ---
 
@@ -258,6 +273,9 @@ src/
   i18n/                     English + Bangla translations
   ui/                       hud, inspector, cartPanel, centrePanel, cityMap, mapLabels,
                             skyView, placeCard, style.css
+
+vercel.json                 Cache headers for Vercel
+AGENTS.md · CHECKLIST.md    Rules for AI assistants · launch/improvement checklist
 
 scripts/                    copy-decoders.mjs, precompress.mjs, serve.mjs, db-sql.mjs
 supabase/                   schema.sql (tables, RLS, RPCs, generated seed block, migrations)
