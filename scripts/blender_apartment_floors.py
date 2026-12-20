@@ -242,10 +242,36 @@ box("F3_led", (0, -5.2, z3 + 2.74), (12.0, 0.08, 0.06), m_led)
 plant("F3_p1", -8.6, -4.8, z3 + 0.12, 1.1)
 plant("F3_p2", 8.6, -4.8, z3 + 0.12, 1.1)
 
-# Smooth floating architectural staircases connecting all 4 floors!
-smooth_stair_flight("Stair_GF_F1", 11.4, -2.6, z0 + 0.12, z1 + 0.12, width=1.9, run=5.6, steps=20)
-smooth_stair_flight("Stair_F1_F2", 11.4, -2.6, z1 + 0.12, z2 + 0.12, width=1.9, run=5.6, steps=20)
-smooth_stair_flight("Stair_F2_F3", 11.4, -2.6, z2 + 0.12, z3 + 0.12, width=1.9, run=5.6, steps=20)
+# Smooth floating architectural staircases INSIDE the building (central atrium stairwell, right in front of lift core!)
+smooth_stair_flight("Stair_GF_F1", 0.0, -3.6, z0 + 0.12, z1 + 0.12, width=1.8, run=5.4, steps=18)
+smooth_stair_flight("Stair_F1_F2", 0.0, -3.6, z1 + 0.12, z2 + 0.12, width=1.8, run=5.4, steps=18)
+smooth_stair_flight("Stair_F2_F3", 0.0, -3.6, z2 + 0.12, z3 + 0.12, width=1.8, run=5.4, steps=18)
+
+# ============================================================
+# RESIDENT GARAGE WING (East side of Ground Floor, 2 Parking Bays!)
+# ============================================================
+gx = 15.2
+box("Gar_Slab", (gx, 0.0, z0), (9.6, 12.2, 0.24), m_charcoal)
+box("Gar_Back", (gx, 6.0, z0 + 1.5), (9.6, 0.28, 3.0), m_wall)
+box("Gar_SideR", (gx + 4.7, 0.0, z0 + 1.5), (0.28, 12.2, 3.0), m_wall)
+# Open canopy roof with glowing warm LED strip & steel columns
+box("Gar_Roof", (gx, 0.0, z0 + 3.05), (9.8, 12.4, 0.22), m_charcoal)
+for py in (-5.6, 0.0, 5.6):
+    box(f"Gar_Col_{py}", (gx + 4.5, py, z0 + 1.52), (0.24, 0.24, 3.0), m_gold)
+box("Gar_LED_1", (gx - 2.0, 0.0, z0 + 2.90), (0.26, 8.6, 0.06), m_led)
+box("Gar_LED_2", (gx + 2.0, 0.0, z0 + 2.90), (0.26, 8.6, 0.06), m_led)
+# Yellow painted parking bay lines (2 bays)
+for lx in (gx - 4.0, gx, gx + 4.0):
+    box(f"Gar_Line_{lx}", (lx, -0.4, z0 + 0.14), (0.14, 6.4, 0.03), m_gold)
+# Two parked sleek car silhouettes inside the bays!
+for ci, cx_car in enumerate((gx - 2.0, gx + 2.0)):
+    c_mat = m_teal if ci == 0 else m_rug
+    box(f"Gar_CarBody_{ci}", (cx_car, 0.2, z0 + 0.62), (1.85, 4.4, 0.72), c_mat)
+    box(f"Gar_CarCab_{ci}", (cx_car, 0.0, z0 + 1.22), (1.62, 2.3, 0.56), m_glass)
+    box(f"Gar_CarRoof_{ci}", (cx_car, 0.0, z0 + 1.52), (1.58, 2.0, 0.06), c_mat)
+    for wx in (-0.92, 0.92):
+        for wy in (-1.35, 1.35):
+            box(f"Gar_Wheel_{ci}_{wx}_{wy}", (cx_car + wx, wy, z0 + 0.34), (0.22, 0.64, 0.64), m_charcoal)
 
 # Export Draco-compressed GLB
 out_dir = os.path.join(os.getcwd(), "public", "models")

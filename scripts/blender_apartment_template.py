@@ -218,6 +218,20 @@ for rx in (-8.2, 8.2):
     box(f"Roof_Planter_{rx}", (rx, -D / 2 + 1.1, ROOF_Z + 0.68), (2.2, 1.4, 0.64), m_concrete)
     tree(f"Roof_Tree_{rx}", rx, -D / 2 + 1.1, ROOF_Z + 0.98, scale=0.88)
 
+# 6. Attached Covered Resident Garage Wing (East Side — 2 Parking Bays!)
+GX = W / 2 + 4.8
+box("Gar_Slab", (GX, 0.0, 0.14), (9.4, D - 0.6, 0.28), m_concrete)
+box("Gar_BackWall", (GX, D / 2 - 0.5, BASE_Z + 1.6), (9.4, 0.32, 3.2), m_stucco)
+box("Gar_RightWall", (GX + 4.55, 0.0, BASE_Z + 1.6), (0.32, D - 0.6, 3.2), m_stucco)
+box("Gar_Roof", (GX, 0.0, BASE_Z + 3.25), (9.8, D - 0.2, 0.26), m_charcoal)
+box("Gar_Fascia", (GX, -D / 2 + 0.12, BASE_Z + 3.25), (9.8, 0.18, 0.34), m_oak)
+box("Gar_LED", (GX, -D / 2 + 0.22, BASE_Z + 3.06), (8.6, 0.12, 0.06), m_led)
+for lx in (GX - 3.8, GX, GX + 3.8):
+    box(f"Gar_Stripe_{lx}", (lx, -0.8, 0.30), (0.14, 6.2, 0.03), m_bronze)
+for sx_c in (GX - 1.9, GX + 1.9):
+    box(f"Gar_CarBody_{sx_c}", (sx_c, 0.0, 0.78), (1.85, 4.3, 0.72), m_glass_dark)
+    box(f"Gar_CarCab_{sx_c}", (sx_c, -0.2, 1.38), (1.6, 2.2, 0.56), m_glass)
+
 # Export Draco-compressed GLB
 out_dir = os.path.join(os.getcwd(), "public", "models")
 os.makedirs(out_dir, exist_ok=True)
