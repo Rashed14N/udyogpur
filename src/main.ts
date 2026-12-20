@@ -42,6 +42,7 @@ import { Park } from './world/park';
 import type { Interactable, SlidingDoor } from './world/doors';
 import { Materials, type Quality } from './world/materials';
 import { ProductDisplay } from './world/products';
+import { blinkServerLights } from './world/rooms3d';
 import { Street } from './world/street';
 
 type Mode = 'menu' | 'playing' | 'inspecting' | 'cart' | 'map' | 'sky' | 'centre';
@@ -970,6 +971,7 @@ async function boot(): Promise<void> {
       sitting: !!player.seat,
     });
     park.update(elapsed);
+    blinkServerLights(elapsed);
     tags.update(dt, gfx.camera.position, mode === 'playing' || mode === 'menu', lang());
     if (talking >= 0) {
       talkTime += dt;

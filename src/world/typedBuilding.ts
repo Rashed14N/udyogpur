@@ -59,7 +59,7 @@ export class TypedBuilding implements PlaceBuilding {
   private readonly shell = new THREE.Group();
   private readonly floors: THREE.Group[] = [];
   private readonly parts = new Map<THREE.Group, Map<THREE.Material, THREE.BufferGeometry[]>>();
-  private readonly owned: (THREE.Texture | THREE.BufferGeometry | THREE.Material)[] = [];
+  private readonly owned: (THREE.Texture | THREE.BufferGeometry | THREE.Material | THREE.InstancedMesh)[] = [];
   private physicsParts: ReturnType<Physics['stopRecording']> = [];
   private physics: Physics | null = null;
   private shown = new Set<number>();
@@ -301,7 +301,7 @@ export class TypedBuilding implements PlaceBuilding {
           box: (size, pos, m, solid) => this.box(f, size, pos, m, solid, this.tex),
           collider: (size, pos) => this.b.collider(size, pos),
           own: (x) => void this.owned.push(x),
-        });
+        }, { seed: `${this.store.plot ?? this.store.id}:${f}`, accent: this.store.accentColor });
       }
     }
 

@@ -75,14 +75,14 @@ const SPOTS: [number, number][][] = [
 ];
 
 const matCache = new Map<string, THREE.MeshStandardMaterial>();
-const mat = (c: string, rough = 0.6, metal = 0) => {
+export const mat = (c: string, rough = 0.6, metal = 0) => {
   const k = `${c}/${rough}/${metal}`;
   let m = matCache.get(k);
   if (!m) matCache.set(k, (m = new THREE.MeshStandardMaterial({ color: c, roughness: rough, metalness: metal })));
   return m;
 };
 const geoCache = new Map<string, THREE.BoxGeometry>();
-function box(g: THREE.Group, w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material): THREE.Mesh {
+export function box(g: THREE.Group, w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material): THREE.Mesh {
   const k = `${w}/${h}/${d}`;
   let geo = geoCache.get(k);
   if (!geo) geoCache.set(k, (geo = new THREE.BoxGeometry(w, h, d)));
