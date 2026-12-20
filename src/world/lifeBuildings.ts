@@ -134,9 +134,18 @@ function styleForLandmark(lm: CityLandmark): BuildStyle {
     case 'taxi_stand':
     case 'transit':
       return { w: 10, d: 4.6, floors: 1, floorH: 3.4, wallColor: '#1e293b', trimColor: '#eab308', roofColor: '#0f172a', glassColor: '#fef08a', floorColor: '#475569', kind: 'shelter' };
+    case 'apt-r101':
+    case 'apt-r204':
+      return { w: 24, d: 18, floors: 4, floorH: 3.9, wallColor: '#f5f0e6', trimColor: '#0f766e', roofColor: '#1e293b', glassColor: '#99f6e4', floorColor: '#c9a982', kind: 'apartment' };
+    case 'apt-o102':
+      return { w: 24, d: 18, floors: 3, floorH: 3.9, wallColor: '#c26d4a', trimColor: '#1e293b', roofColor: '#292524', glassColor: '#fde68a', floorColor: '#b89470', kind: 'apartment' };
+    case 'apt-s401':
+      return { w: 24, d: 18, floors: 5, floorH: 3.9, wallColor: '#f8fafc', trimColor: '#0284c7', roofColor: '#0f172a', glassColor: '#7dd3fc', floorColor: '#cbd5e1', kind: 'apartment' };
+    case 'apt-g105':
+      return { w: 24, d: 18, floors: 3, floorH: 3.9, wallColor: '#ecfdf5', trimColor: '#15803d', roofColor: '#14532d', glassColor: '#bbf7d0', floorColor: '#d4b895', kind: 'apartment' };
     default:
       // Apartment buildings
-      return { w: 22, d: 16, floors: 3, floorH: 3.8, wallColor: '#e2e8f0', trimColor: lm.color, roofColor: '#1e293b', glassColor: '#bae6fd', floorColor: '#d6c7b2', kind: 'apartment' };
+      return { w: 24, d: 18, floors: 4, floorH: 3.9, wallColor: '#f1f5f9', trimColor: lm.color, roofColor: '#1e293b', glassColor: '#bae6fd', floorColor: '#d6c7b2', kind: 'apartment' };
   }
 }
 
@@ -435,41 +444,138 @@ export class LifeBuildings {
         this.addBox(root, cx, cz, yaw, sx * (s.w / 2 - 0.5), groundY + totalH / 2, s.d / 2 + 0.18, 0.42, totalH, 0.24, trimMat, false);
       }
     } else if (s.kind === 'apartment') {
-      // FULL WALK-IN FURNISHED GROUND-FLOOR APARTMENT SUITE!
-      // Wooden Bed + White Mattress + Pillow + Headboard (back-right)
-      this.addBox(root, cx, cz, yaw, 5.8, groundY + 0.28, -4.4, 3.0, 0.45, 2.4, woodMat, true);
-      this.addBox(root, cx, cz, yaw, 5.8, groundY + 0.62, -4.4, 2.75, 0.28, 2.15, this.trackMat(new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.9 })), false);
-      this.addBox(root, cx, cz, yaw, 5.8, groundY + 0.85, -5.3, 2.2, 0.22, 0.55, trimMat, false);
-      this.addBox(root, cx, cz, yaw, 5.8, groundY + 0.75, -5.65, 3.0, 1.4, 0.18, woodMat, true);
+      // ================================================================
+      // NEWLY BUILT & LUXURY-DECORATED APARTMENT RESIDENCE
+      // ================================================================
+      const walnutMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#4a2f1d', roughness: 0.6 }));
+      const creamMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#faf7f2', roughness: 0.88 }));
+      const linenMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.9 }));
+      const stoneMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#d6d3d1', roughness: 0.45 }));
+      const shrubMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#15803d', roughness: 0.9 }));
+      const goldMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#d97706', metalness: 0.72, roughness: 0.3 }));
+      const steelMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.75, roughness: 0.25 }));
+      const warmLight = this.trackMat(new THREE.MeshBasicMaterial({ color: '#fef3c7' }));
+      const railGlass = this.trackMat(new THREE.MeshStandardMaterial({ color: '#bae6fd', transparent: true, opacity: 0.38, roughness: 0.1 }));
 
-      // Walk-in Changing Room / Job Uniform Closet (back-left)
-      this.addBox(root, cx, cz, yaw, -6.2, groundY + 1.25, -4.6, 2.8, 2.45, 1.6, darkMat, true);
-      this.addBox(root, cx, cz, yaw, -6.2, groundY + 1.15, -3.76, 1.2, 2.05, 0.08, trimMat, false);
+      // --- EXTERIOR LUXURY ARCHITECTURE ---
+      // Protruding balconies with glass railings & warm soffits on every upper floor
+      for (let f = 1; f < s.floors; f++) {
+        const by = groundY + f * s.floorH;
+        for (const bx of [-s.w * 0.28, s.w * 0.28]) {
+          this.addBox(root, cx, cz, yaw, bx, by + 0.12, s.d / 2 + 1.05, 6.2, 0.22, 2.0, stoneMat, false);
+          this.addBox(root, cx, cz, yaw, bx, by + 0.72, s.d / 2 + 2.0, 6.2, 1.05, 0.08, railGlass, false, false);
+          this.addBox(root, cx, cz, yaw, bx, by + 1.24, s.d / 2 + 2.0, 6.28, 0.08, 0.14, darkMat, false);
+          // Warm balcony planter box
+          this.addBox(root, cx, cz, yaw, bx - 2.1, by + 0.38, s.d / 2 + 1.65, 1.4, 0.34, 0.45, walnutMat, false);
+          this.addBox(root, cx, cz, yaw, bx - 2.1, by + 0.68, s.d / 2 + 1.65, 1.2, 0.36, 0.36, shrubMat, false);
+        }
+      }
+
+      // Vertical architectural fins & glowing wall sconces flanking the lobby
+      for (const sx of [-1, 1]) {
+        this.addBox(root, cx, cz, yaw, sx * (s.w / 2 - 0.35), groundY + totalH / 2, s.d / 2 + 0.22, 0.48, totalH, 0.36, walnutMat, false);
+        // Entrance sconce lamp
+        this.addBox(root, cx, cz, yaw, sx * (doorW / 2 + 0.9), groundY + 2.45, s.d / 2 + 0.24, 0.24, 0.56, 0.18, darkMat, false);
+        this.addBox(root, cx, cz, yaw, sx * (doorW / 2 + 0.9), groundY + 2.45, s.d / 2 + 0.34, 0.18, 0.42, 0.06, warmLight, false, false);
+        // Landscaped entrance planters with shrubs
+        this.addBox(root, cx, cz, yaw, sx * (doorW / 2 + 2.6), groundY + 0.38, s.d / 2 + 1.15, 2.8, 0.68, 1.0, stoneMat, true);
+        this.addBox(root, cx, cz, yaw, sx * (doorW / 2 + 2.6), groundY + 0.92, s.d / 2 + 1.15, 2.4, 0.52, 0.72, shrubMat, false);
+      }
+
+      // Rooftop garden pergola beams + warm glowing crown band
+      this.addBox(root, cx, cz, yaw, 0, groundY + totalH + 0.76, s.d / 2 + 0.16, s.w + 0.5, 0.14, 0.14, warmLight, false, false);
+      for (const px of [-6, -2, 2, 6]) {
+        this.addBox(root, cx, cz, yaw, px, groundY + totalH + 1.35, -1.5, 0.28, 2.0, 0.28, walnutMat, false);
+      }
+      for (const bz of [-3.2, -1.5, 0.2]) {
+        this.addBox(root, cx, cz, yaw, 0, groundY + totalH + 2.38, bz, 13.4, 0.22, 0.24, walnutMat, false);
+      }
+
+      // --- DESIGNER WALK-IN GROUND-FLOOR SUITE ---
+      // Plush woven area rug under living zone (lifted slightly to avoid z-fighting)
+      const rugMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#e7e5e4', roughness: 0.96 }));
+      this.addBox(root, cx, cz, yaw, 0, groundY + 0.105, -1.8, 7.2, 0.03, 5.2, rugMat, false, false);
+
+      // Accent feature wall behind the bed + warm LED cove strip + framed art
+      this.addBox(root, cx, cz, yaw, 6.2, groundY + s.floorH / 2, -s.d / 2 + 0.45, 7.4, s.floorH - 0.1, 0.18, trimMat, false);
+      this.addBox(root, cx, cz, yaw, 6.2, groundY + 2.1, -s.d / 2 + 0.58, 4.2, 0.08, 0.06, warmLight, false, false);
+      this.addBox(root, cx, cz, yaw, 6.2, groundY + 2.75, -s.d / 2 + 0.58, 2.6, 1.0, 0.08, goldMat, false);
+
+      // Designer King Bed: walnut frame, crisp mattress, accent throw, 2 plush pillows
+      this.addBox(root, cx, cz, yaw, 6.2, groundY + 0.28, -5.0, 3.4, 0.44, 2.6, walnutMat, true);
+      this.addBox(root, cx, cz, yaw, 6.2, groundY + 0.62, -5.0, 3.15, 0.28, 2.35, creamMat, false);
+      this.addBox(root, cx, cz, yaw, 6.2, groundY + 0.78, -4.25, 3.15, 0.08, 0.85, trimMat, false);
+      for (const px of [5.4, 7.0]) {
+        this.addBox(root, cx, cz, yaw, px, groundY + 0.86, -5.75, 1.0, 0.22, 0.55, linenMat, false);
+      }
+      this.addBox(root, cx, cz, yaw, 6.2, groundY + 0.85, -6.22, 3.4, 1.45, 0.18, walnutMat, true);
+      // Dual bedside nightstands + glowing bedside lamps
+      for (const nx of [4.0, 8.4]) {
+        this.addBox(root, cx, cz, yaw, nx, groundY + 0.34, -5.6, 0.85, 0.56, 0.75, walnutMat, true);
+        this.addBox(root, cx, cz, yaw, nx, groundY + 0.82, -5.6, 0.36, 0.38, 0.36, warmLight, false, false);
+      }
+
+      // Walk-in Changing Room / Job Uniform Closet (back-left) + mirror
+      this.addBox(root, cx, cz, yaw, -6.8, groundY + 1.3, -5.4, 3.8, 2.55, 1.65, darkMat, true);
+      this.addBox(root, cx, cz, yaw, -7.75, groundY + 1.2, -4.55, 1.5, 2.15, 0.06, railGlass, false, false);
+      this.addBox(root, cx, cz, yaw, -5.85, groundY + 1.2, -4.55, 1.5, 2.15, 0.06, trimMat, false);
+      this.addBox(root, cx, cz, yaw, -6.8, groundY + 2.58, -4.55, 3.8, 0.08, 0.12, warmLight, false, false);
       const closetSignTex = makeBuildingSignTexture('CLOSET', 'JOB UNIFORMS', lm.color, 'PRESS C');
       this.sharedTex.push(closetSignTex);
-      const csMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65), this.trackMat(new THREE.MeshBasicMaterial({ map: closetSignTex })));
-      csMesh.position.set(-6.2, groundY + 2.85, -3.75);
+      const csMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.75), this.trackMat(new THREE.MeshBasicMaterial({ map: closetSignTex })));
+      csMesh.position.set(-6.8, groundY + 3.05, -4.52);
       root.add(csMesh);
 
-      // Sofa + Coffee Table + Desk
-      this.addBox(root, cx, cz, yaw, 0, groundY + 0.36, -3.8, 3.8, 0.62, 1.2, this.trackMat(new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.8 })), true);
-      this.addBox(root, cx, cz, yaw, 0, groundY + 0.28, -1.6, 2.0, 0.42, 1.0, woodMat, true);
-      this.addBox(root, cx, cz, yaw, -6.2, groundY + 0.46, 0.8, 2.4, 0.82, 1.1, woodMat, true);
+      // Living Zone: L-shaped plush sofa + throw pillows + coffee table + flat-screen TV console
+      const sofaMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.82 }));
+      this.addBox(root, cx, cz, yaw, 0, groundY + 0.36, -3.9, 4.2, 0.62, 1.25, sofaMat, true);
+      this.addBox(root, cx, cz, yaw, -1.65, groundY + 0.36, -2.55, 1.25, 0.62, 2.2, sofaMat, true);
+      // Throw pillows
+      this.addBox(root, cx, cz, yaw, 1.4, groundY + 0.78, -4.15, 0.55, 0.42, 0.25, trimMat, false);
+      this.addBox(root, cx, cz, yaw, -1.4, groundY + 0.78, -4.15, 0.55, 0.42, 0.25, goldMat, false);
+      // Coffee table
+      this.addBox(root, cx, cz, yaw, 0.4, groundY + 0.28, -1.8, 2.1, 0.42, 1.05, walnutMat, true);
+      // TV media console + flat-screen glowing TV
+      this.addBox(root, cx, cz, yaw, 0.4, groundY + 0.34, 0.85, 3.2, 0.56, 0.62, walnutMat, true);
+      this.addBox(root, cx, cz, yaw, 0.4, groundY + 1.22, 0.85, 2.5, 1.28, 0.1, darkMat, false);
+      this.addBox(root, cx, cz, yaw, 0.4, groundY + 1.22, 0.78, 2.34, 1.12, 0.04, this.trackMat(new THREE.MeshBasicMaterial({ color: '#1e3a8a' })), false, false);
 
-      // Covered Garage Carport right beside the building (east side)
+      // Mini Kitchenette (east side near front): counter, sink, upper cabinets, stainless fridge
+      this.addBox(root, cx, cz, yaw, 8.8, groundY + 0.5, 1.6, 1.1, 0.92, 4.4, stoneMat, true);
+      this.addBox(root, cx, cz, yaw, 8.8, groundY + 2.35, 1.6, 0.7, 0.85, 3.2, walnutMat, false);
+      this.addBox(root, cx, cz, yaw, 8.8, groundY + 1.05, 4.6, 1.1, 2.0, 1.2, steelMat, true);
+
+      // Study Desk + Chair + Glowing Desk Lamp (west side)
+      this.addBox(root, cx, cz, yaw, -7.8, groundY + 0.46, 1.4, 2.4, 0.82, 1.1, walnutMat, true);
+      this.addBox(root, cx, cz, yaw, -7.8, groundY + 1.1, 1.4, 0.32, 0.45, 0.32, warmLight, false, false);
+      this.addBox(root, cx, cz, yaw, -7.8, groundY + 0.34, 2.45, 0.72, 0.56, 0.72, darkMat, true);
+
+      // Indoor potted corner plants
+      for (const [px, pz] of [[-9.6, -6.2], [9.6, -6.2], [-9.6, 5.4]] as const) {
+        this.addBox(root, cx, cz, yaw, px, groundY + 0.34, pz, 0.7, 0.58, 0.7, stoneMat, true);
+        this.addBox(root, cx, cz, yaw, px, groundY + 1.08, pz, 0.85, 1.05, 0.85, shrubMat, false);
+      }
+
+      // --- MODERN COVERED CARPORT GARAGE (east side) ---
       const gx = s.w / 2 + 2.8;
-      this.addBox(root, cx, cz, yaw, gx, groundY + 0.04, 0, 4.4, 0.08, 7.2, this.trackMat(new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.85 })), true, false);
-      this.addBox(root, cx, cz, yaw, gx, groundY + 3.0, 0, 4.8, 0.22, 7.6, roofMat, true);
-      for (const gz of [-3.3, 3.3]) {
-        this.addBox(root, cx, cz, yaw, gx + 2.0, groundY + 1.5, gz, 0.22, 3.0, 0.22, darkMat, true);
+      this.addBox(root, cx, cz, yaw, gx, groundY + 0.04, 0, 4.6, 0.08, 7.6, this.trackMat(new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.85 })), true, false);
+      this.addBox(root, cx, cz, yaw, gx, groundY + 3.05, 0, 5.0, 0.24, 8.0, roofMat, true);
+      this.addBox(root, cx, cz, yaw, gx, groundY + 2.88, 0, 0.35, 0.06, 6.2, warmLight, false, false);
+      for (const gz of [-3.5, 3.5]) {
+        this.addBox(root, cx, cz, yaw, gx + 2.1, groundY + 1.52, gz, 0.24, 3.05, 0.24, darkMat, true);
       }
       const lineMat = this.trackMat(new THREE.MeshBasicMaterial({ color: '#facc15', side: THREE.DoubleSide }));
-      for (const lx of [-1.7, 1.7]) {
-        const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 5.8), lineMat);
+      for (const lx of [-1.8, 1.8]) {
+        const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 6.0), lineMat);
         stripe.rotation.x = -Math.PI / 2;
         stripe.position.set(gx + lx, groundY + 0.1, 0);
         root.add(stripe);
       }
+      const pkgTex = makeBuildingSignTexture('GARAGE', 'RESIDENT PARKING', '#facc15', 'PRIVATE');
+      this.sharedTex.push(pkgTex);
+      const pkgMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 0.9), this.trackMat(new THREE.MeshBasicMaterial({ map: pkgTex })));
+      pkgMesh.position.set(gx, groundY + 3.65, 3.98);
+      root.add(pkgMesh);
     }
 
     this.group.add(root);
