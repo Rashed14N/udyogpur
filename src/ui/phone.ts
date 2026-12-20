@@ -336,6 +336,10 @@ export class PhoneUI {
           this.render();
           return;
         }
+        if (this.backend.buyWardrobeItem) {
+          await this.backend.buyWardrobeItem(check.item.id);
+          await this.refresh();
+        }
         this.ownedClothes.push(check.item.id);
         const eq = equipWardrobeItem(this.equipped, check.item.id, this.ownedClothes);
         if (eq.ok) {
@@ -389,11 +393,16 @@ export class PhoneUI {
         if (!chk.ok) {
           this.msg = { text: chk.code === 'has_home' ? 'Leave your current apartment first.' : 'Not enough bank balance.', err: true };
         } else {
-          // The first day is paid now; every new game day after that is collected from the bank.
-          try { await this.backend.payRent?.(unit.dailyRent, `rent:${unit.id}`); } catch {
-            this.msg = { text: 'Not enough bank balance for the first day.', err: true };
-            this.render();
-            return;
+          // Prefer live Supabase rentApartment RPC; fall back to local payRent.
+          if (this.backend.rentApartment) {
+            await this.backend.rentApartment(unit.id);
+            await this.refresh();
+          } else {
+            try { await this.backend.payRent?.(unit.dailyRent, `rent:${unit.id}`); } catch {
+              this.msg = { text: 'Not enough bank balance for the first day.', err: true };
+              this.render();
+              return;
+            }
           }
           this.rentedUnitId = unit.id;
           this.onLeaseChange(unit.id);
@@ -401,6 +410,7 @@ export class PhoneUI {
         }
         this.render();
       } else if (act === 'leave-apt') {
+        if (this.backend.endLease) await this.backend.endLease();
         this.rentedUnitId = null;
         this.onLeaseChange(null);
         this.msg = { text: 'Lease ended. Unit is now open.', err: false };
@@ -408,7 +418,10 @@ export class PhoneUI {
       } else if (act === 'file-case') {
         const loc = (this.root.querySelector('#clp-case-loc') as HTMLInputElement | null)?.value.trim() || 'Main Street';
         const det = (this.root.querySelector('#clp-case-det') as HTMLInputElement | null)?.value.trim() || 'Reported theft.';
-        const id = `CASE-${101 + this.cases.length}`;
+        let id = `CASE-${101 + this.cases.length}`;
+        if (this.backend.fileComplaint) {
+          id = await this.backend.fileComplaint('pickpocket', loc, det);
+        }
         this.cases.unshift({ id, reporterName: this.life?.profile?.displayName ?? 'Citizen', kind: 'pickpocket', location: loc, details: det, status: 'open', claimedBy: null, createdAt: Date.now() });
         this.msg = { text: `Complaint ${id} filed with Police HQ.`, err: false };
         this.render();
@@ -474,6 +487,18 @@ export class PhoneUI {
           const next = { ...this.equipped };
           for (const u of uniforms) next[u.slot] = u.id;
           this.equipped = next;
+          const top = uniforms.find((u) => u.slot === 'top');
+          if (top) {
+            const p = this.draftLook ?? this.life?.profile;
+            const nextLook: AvatarLook = {
+              skin: p?.skin ?? '#d29c70',
+              hair: p?.hair ?? '#1c1917',
+              shirt: top.color,
+              build: p?.build ?? 'regular',
+            };
+            this.draftLook = nextLook;
+            this.onAvatarChange(nextLook);
+          }
           this.msg = { text: `Equipped ${uniforms.map((u) => u.name).join(' + ')}!`, err: false };
         }
         this.render();
@@ -485,6 +510,8 @@ export class PhoneUI {
         }
         const c = this.cases.find((x) => x.id === arg);
         if (c) {
+          if (c.status === 'open' && this.backend.claimCase) await this.backend.claimCase(c.id);
+          else if (c.status !== 'open' && this.backend.closeCase) await this.backend.closeCase(c.id);
           c.status = c.status === 'open' ? 'investigating' : 'closed';
           c.claimedBy = this.life?.profile?.displayName ?? 'Officer';
           this.msg = { text: `${c.id} marked ${c.status}.`, err: false };
@@ -493,6 +520,7 @@ export class PhoneUI {
       } else if (act === 'take-gig') {
         const g = this.gigs.find((x) => x.id === arg);
         if (g && g.status === 'open') {
+          if (this.backend.takeGig) await this.backend.takeGig(g.id);
           g.status = 'in_progress';
           g.takenBy = this.life?.profile?.displayName ?? 'Player';
           this.msg = { text: `Accepted gig: ${g.title} (${g.price} UC escrow).`, err: false };
@@ -507,7 +535,12 @@ export class PhoneUI {
         } else if (!chk.ok) {
           this.msg = { text: chk.code === 'funds' ? 'Not enough bank balance for escrow.' : 'Price must be 20–5,000 UC.', err: true };
         } else {
-          this.gigs.unshift({ id: `gig-${this.gigs.length + 1}`, title, category: 'Design', posterName: this.life?.profile?.displayName ?? 'Citizen', price, escrowHeld: true, takenBy: null, status: 'open' });
+          let id = `gig-${this.gigs.length + 1}`;
+          if (this.backend.postGig) {
+            id = await this.backend.postGig(title, 'Design', price);
+            await this.refresh();
+          }
+          this.gigs.unshift({ id, title, category: 'Design', posterName: this.life?.profile?.displayName ?? 'Citizen', price, escrowHeld: true, takenBy: null, status: 'open' });
           this.msg = { text: `Posted gig (${price} UC in escrow).`, err: false };
         }
         this.render();

@@ -75,5 +75,15 @@ export interface LifeBackend {
   restEnergy?(): Promise<number>;
   /** Takes rent out of the bank balance. Throws LifeError('funds') if it cannot be paid. */
   payRent?(amount: number, ref: string): Promise<void>;
+  // Stage H: live Supabase RPCs for Wardrobe, Housing, Police, and Freelance Gigs.
+  buyWardrobeItem?(itemId: string): Promise<void>;
+  rentApartment?(unitId: string): Promise<void>;
+  endLease?(): Promise<void>;
+  fileComplaint?(kind: 'pickpocket' | 'stolen_car', location: string, details: string): Promise<string>;
+  claimCase?(caseId: string): Promise<void>;
+  closeCase?(caseId: string): Promise<void>;
+  postGig?(title: string, category: string, price: number): Promise<string>;
+  takeGig?(gigId: string): Promise<void>;
+  releaseGigEscrow?(gigId: string): Promise<void>;
   subscribe(cb: () => void): () => void;
 }
