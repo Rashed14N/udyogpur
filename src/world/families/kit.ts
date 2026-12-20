@@ -59,13 +59,19 @@ export class Ext {
     this.body(cap, w + 0.12, 0.3, d + 0.12, 0, height - 0.15, z0 - d / 2);
   }
 
-  /** A strip round the building at a floor line, standing 0.06 proud of the walls (slab edges). */
+  /**
+   * A strip round the building at a floor line, standing 0.06 proud of the walls (slab edges).
+   * The four boxes only touch, never overlap (the sides run between the front and back strips),
+   * so no two faces of the strip share a plane and the speckle texture cannot fight at the corners.
+   */
   band(m: PartMaterial, y: number, h = 0.3, w = this.w, d = this.d, z0 = 0): void {
     const o = 0.06;
-    this.deco(m, w + 2 * o, h, o + 0.02, 0, y, z0 + o / 2 - 0.01); // starts 2 cm inside the facade, so fins on it never share its plane
+    const zf = z0 - 0.02; // the front strip starts 2 cm inside the facade, so fins on it never share its plane
+    this.deco(m, w + 2 * o, h, z0 + o - zf, 0, y, (zf + z0 + o) / 2);
     this.deco(m, w + 2 * o, h, o, 0, y, z0 - d - o / 2);
-    this.deco(m, o, h, d, -w / 2 - o / 2, y, z0 - d / 2);
-    this.deco(m, o, h, d, w / 2 + o / 2, y, z0 - d / 2);
+    const sideD = zf - (z0 - d); // between the front strip's back and the back strip's front
+    this.deco(m, o, h, sideD, -w / 2 - o / 2, y, (zf + z0 - d) / 2);
+    this.deco(m, o, h, sideD, w / 2 + o / 2, y, (zf + z0 - d) / 2);
   }
 
   /** Vertical fins on the front, on a module, clear of the entrance on the ground floor. */
