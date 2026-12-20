@@ -21,7 +21,7 @@ import { Cart, findProduct, parsePrice } from './commerce/cart';
 import { Graphics, WALK_VIEW } from './core/graphics';
 import { detectGpu } from './core/gpu';
 import { Input } from './core/input';
-import { applyDom, itemsText, lang, num, onLang, pick, setLang, t, type StrKey } from './i18n/i18n';
+import { applyDom, itemsText, lang, num, onLang, pick, t, type StrKey } from './i18n/i18n';
 import { Physics, preloadRapier } from './core/physics';
 import { PlayerController } from './player/controller';
 import { setBrandAnisotropy } from './textures/brandTextures';
@@ -29,6 +29,9 @@ import { setMaxAnisotropy, setTextureScale } from './textures/procedural';
 import { Hud, hideLoading, loadSettings, setLoading, type Settings } from './ui/hud';
 import { CartPanel } from './ui/cartPanel';
 import { GaragePanel } from './ui/garage';
+import { createLifeBackend } from './net/supabaseLifeBackend';
+import { PhoneUI } from './ui/phone';
+import { LoginModal } from './ui/loginModal';
 import { Driving } from './vehicle/driving';
 import type { CarSpec } from './config/cars';
 import { CityMap, MiniMap } from './ui/cityMap';
@@ -418,6 +421,21 @@ async function boot(): Promise<void> {
 
   // ------------------------------------------------------------ bag ---
   const cart = new Cart();
+  const lifeBackend = createLifeBackend();
+  const phone = new PhoneUI(lifeBackend);
+  const loginModal = new LoginModal(lifeBackend);
+  phone.onOpenMap = () => openMap('hud');
+  phone.onOpenGarage = () => openGarage('hud');
+  phone.onOpenLogin = () => void loginModal.open();
+  phone.onToast = (msg) => hud.showToast(msg);
+  loginModal.onDone = () => {
+    hud.showToast('Welcome to City Life! You started with 200 UC cash + 300 UC bank.');
+    void phone.openApp('home');
+  };
+  document.getElementById('phone-btn')?.addEventListener('click', () => {
+    document.exitPointerLock?.();
+    void phone.toggle();
+  });
   const cartPanel = new CartPanel(cart);
   const bagBtn = document.getElementById('bag-btn')!;
   const openCart = (source: 'key' | 'hud' | 'menu' | 'inspector') => {
@@ -1073,6 +1091,7 @@ async function boot(): Promise<void> {
           if (driving.spec) sound.horn(driving.spec.engine);
         }
         if (input.wasPressed('KeyG')) openGarage('key');
+        if (input.wasPressed('KeyP')) { document.exitPointerLock?.(); void phone.toggle(); }
         if (input.wasPressed('KeyN')) openMap('key');
         if (input.wasPressed('KeyT')) openSky('key');
         if (input.wasPressed('KeyM')) {
@@ -1082,7 +1101,7 @@ async function boot(): Promise<void> {
           if (on) sound.ui('toggle');
           hud.showToast(t(on ? 'toast.soundOn' : 'toast.soundOff'));
         }
-        if (input.wasPressed('KeyL')) setLang(lang() === 'bn' ? 'en' : 'bn');
+        // English-only UI (KeyL language toggle disabled)
         for (const k of Object.keys(teleports)) if (input.wasPressed(`Digit${k}`)) teleport(k);
         driveLook = input.consumeLook();
       } else {
@@ -1091,6 +1110,7 @@ async function boot(): Promise<void> {
         if (input.wasPressed('KeyN')) openMap('key');
         if (input.wasPressed('KeyT')) openSky('key');
         if (input.wasPressed('KeyG')) openGarage('key');
+        if (input.wasPressed('KeyP')) { document.exitPointerLock?.(); void phone.toggle(); }
         if (input.wasPressed('KeyM')) {
           const on = !settings.sound;
           hud.setSound(on);
@@ -1098,7 +1118,7 @@ async function boot(): Promise<void> {
           if (on) sound.ui('toggle');
           hud.showToast(t(on ? 'toast.soundOn' : 'toast.soundOff'));
         }
-        if (input.wasPressed('KeyL')) setLang(lang() === 'bn' ? 'en' : 'bn');
+        // English-only UI (KeyL language toggle disabled)
         if (input.wasPressed('KeyV')) {
           player.thirdPerson = !player.thirdPerson;
           hud.setThirdPerson(player.thirdPerson);
