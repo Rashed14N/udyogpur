@@ -376,8 +376,7 @@ const STRINGS = {
   'cc.err.has_startup': ['You already have a startup.', 'আপনার একটি স্টার্টআপ আগে থেকেই আছে।'],
   'cc.err.taken': ['Someone was quicker: that is already taken. Pick another.', 'অন্য কেউ আগে নিয়ে নিয়েছে। আরেকটি বেছে নিন।'],
   'cc.err.has_space': ['Your startup already has a space (one at a time).', 'আপনার স্টার্টআপের আগে থেকেই একটি জায়গা আছে (একবারে একটি)।'],
-  'cc.err.no_space': ['You need a booked space for that.', 'এর জন্য একটি বুক করা জায়গা লাগবে।'],
-
+  'cc.err.no_space': ['You need a booked space for that.', 'এর জন্য একটি বুক করা জায়গা লাগবে।'],
   'cc.err.locked': ['Another startup is on this plot, so its building type can no longer change.', 'এই প্লটে আরেকটি স্টার্টআপ আছে, তাই ভবনের ধরন আর বদলানো যাবে না।'],
   'cc.err.floors': ['That type has fewer floors than the floor you rent.', 'এই ধরনের ভবনে আপনার ভাড়া নেওয়া তলাটি নেই।'],
   'cc.err.too_many': ['A floor can have at most 12 rooms.', 'এক তলায় সর্বোচ্চ ১২টি ঘর রাখা যায়।'],
