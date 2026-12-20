@@ -166,17 +166,30 @@ export class LifeBuildings {
       const fz = plot?.frontZ ?? lm.z;
 
       // Civic row buildings already have full rebuilt 3D shells (Stage D).
-      if (lm.kind === 'civic') {
-        const civicX = lm.id === 'city_bank' ? 44 : lm.id === 'police_hq' ? -44 : 0;
-        this.built.set(lm.id, {
-          landmark: lm,
-          x: civicX,
-          z: -56,
-          frontX: civicX,
-          frontZ: -41,
-          yaw: 0,
-          builtShell: false,
-        });
+      // Car Showroom (E-02) has its own dedicated 3D showroom with 10 turntables (Stage F).
+      if (lm.kind === 'civic' || lm.id === 'car_showroom') {
+        if (lm.kind === 'civic') {
+          const civicX = lm.id === 'city_bank' ? 44 : lm.id === 'police_hq' ? -44 : 0;
+          this.built.set(lm.id, {
+            landmark: lm,
+            x: civicX,
+            z: -56,
+            frontX: civicX,
+            frontZ: -41,
+            yaw: 0,
+            builtShell: false,
+          });
+        } else {
+          this.built.set(lm.id, {
+            landmark: lm,
+            x: cx,
+            z: cz,
+            frontX: fx,
+            frontZ: fz,
+            yaw,
+            builtShell: false,
+          });
+        }
         continue;
       }
 

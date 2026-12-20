@@ -34,9 +34,14 @@ import { createPresenceTransport } from './net/presence';
 import { RemotePlayers } from './world/remotePlayers';
 import { LandmarkMarkers } from './world/landmarkSigns';
 import { LifeBuildings } from './world/lifeBuildings';
+import { CarShowroom } from './world/carShowroom';
 import { WorkZone3D } from './world/workZone';
 import { HomeZone3D } from './world/homeZone';
 import { APARTMENTS } from './life/systems';
+import { ApartmentBuilding, apartmentStore, setHomeServices } from './world/apartmentBuilding';
+import { APT_BUILDINGS, aptBuildingOnPlot, aptUnitById } from './housing/aptCatalog';
+import { setResident } from './housing/aptResident';
+import { getWorldClock } from './life/clock';
 import { JOBS, jobById } from './life/jobs';
 import { landmarkForApartment, landmarkForEmployer } from './life/landmarks';
 import { PhoneUI } from './ui/phone';
@@ -434,6 +439,7 @@ async function boot(): Promise<void> {
   const presence = createPresenceTransport();
   const remotePlayers = new RemotePlayers(gfx.scene);
   const lifeBuildings = new LifeBuildings(gfx.scene, physics, curb);
+  const carShowroom = new CarShowroom(gfx.scene, physics, curb);
   const landmarks = new LandmarkMarkers(gfx.scene, curb, lifeBuildings.all());
   const workZone = new WorkZone3D(gfx.scene, curb);
   const homeZone = new HomeZone3D(gfx.scene, curb);
@@ -493,16 +499,99 @@ async function boot(): Promise<void> {
     hud.showToast(`GPS set: Plot ${plotId} · ${label} — drive your car or call Auto!`);
   };
   phone.onLeaseChange = (unitId) => {
-    if (!unitId) { homeZone.clear(); return; }
+    if (!unitId) { homeZone.clear(); setResident(null); saveLease(null); return; }
     const unit = APARTMENTS.find((u) => u.id === unitId);
     const lm = landmarkForApartment(unitId);
     const b = lm ? lifeBuildings.get(lm.id) : undefined;
+    saveLease(unitId);
+    if (aptUnitById(unitId)) {
+      // A flat in one of the walk-in buildings: the real rooms are the home, no marker zone needed.
+      homeZone.clear();
+      setResident(unitId);
+      if (unit && lm) hud.showToast(`${unit.building} · ${unit.size} is yours. Walk in through the lobby (Plot ${lm.plotId}).`);
+      return;
+    }
     if (unit && lm) {
       homeZone.setHome(b ? b.x : lm.x, b ? b.z : lm.z, `${unit.building} (${lm.plotId})`, unit.hasGarage);
       hud.showToast(`Home ready at Plot ${lm.plotId} · ${unit.building}!`);
     }
   };
   phone.onToast = (msg) => hud.showToast(msg);
+
+  // --- The walk-in apartment buildings -----------------------------------------------------
+  setHomeServices({
+    toast: (m) => hud.showToast(m),
+    sleep: () => {
+      if (restingAtHome || !lifeBackend.restEnergy) return;
+      restingAtHome = true;
+      lifeBackend.restEnergy()
+        .then((e) => hud.showToast(`You sleep in your own bed. Energy is now ${e}/100.`))
+        .catch(() => hud.showToast('You are not tired yet. Try again in a moment.'))
+        .finally(() => { restingAtHome = false; });
+    },
+    wardrobe: () => { document.exitPointerLock?.(); void phone.openApp('shop'); },
+  });
+  for (const ab of APT_BUILDINGS) {
+    const plot = plotById(ab.plotId)!;
+    plot.status = 'occupied';
+    streamer.setTenant(plot, apartmentStore(ab), undefined, (s, c) => new ApartmentBuilding(c.scene, c.physics, c.mats, s.store, ab.id, s.origin, s.rotY, c.onInspect));
+  }
+  layout.refreshPlots();
+
+  // Daily rent: charged from the bank when a new game day starts. Three missed days and you are evicted.
+  const LEASE_KEY = 'udyogpur.lease.v1';
+  type Lease = { unitId: string; paidDay: number; missed: number };
+  const loadLease = (): Lease | null => {
+    try { return JSON.parse(localStorage.getItem(LEASE_KEY) ?? 'null') as Lease | null; } catch { return null; }
+  };
+  const saveLease = (unitId: string | null): void => {
+    try {
+      if (!unitId) localStorage.removeItem(LEASE_KEY);
+      else {
+        const cur = loadLease();
+        const keep = cur && cur.unitId === unitId ? cur : { unitId, paidDay: getWorldClock().day, missed: 0 };
+        localStorage.setItem(LEASE_KEY, JSON.stringify(keep));
+      }
+    } catch { /* storage may be blocked */ }
+  };
+  let collecting = false;
+  const collectRent = async (): Promise<void> => {
+    const lease = loadLease();
+    const unitId = phone.leaseUnitId;
+    if (collecting || !lease || !unitId || lease.unitId !== unitId || !lifeBackend.payRent) return;
+    const unit = APARTMENTS.find((u) => u.id === unitId);
+    const today = getWorldClock().day;
+    if (!unit || lease.paidDay >= today) return;
+    collecting = true;
+    try {
+      const st = await lifeBackend.state();
+      if (!st.profile) return;
+      const days = Math.min(today - lease.paidDay, 5);
+      for (let i = 0; i < days; i++) {
+        try {
+          await lifeBackend.payRent(unit.dailyRent, `rent:${unit.id}`);
+          lease.missed = 0;
+          hud.showToast(`Rent paid: ${unit.dailyRent} UC for ${unit.building}.`);
+        } catch {
+          lease.missed++;
+          hud.showToast(`Could not pay rent (${unit.dailyRent} UC). Missed days: ${lease.missed}/3.`);
+        }
+        lease.paidDay++;
+        if (lease.missed >= 3) {
+          phone.endLeaseNow('You were evicted for unpaid rent.');
+          return;
+        }
+      }
+      lease.paidDay = today;
+      localStorage.setItem(LEASE_KEY, JSON.stringify(lease));
+    } catch { /* ignore */ } finally { collecting = false; }
+  };
+  setInterval(() => void collectRent(), 20000);
+  lifeBackend.subscribe(() => void collectRent());
+  {
+    const saved = loadLease();
+    if (saved && APARTMENTS.some((u) => u.id === saved.unitId)) phone.restoreLease(saved.unitId);
+  }
   loginModal.onDone = () => {
     void startPresenceIfReady();
     hud.showToast('Welcome to City Life! You started with 200 UC cash + 300 UC bank.');
@@ -689,6 +778,7 @@ async function boot(): Promise<void> {
     const changed = occupancy.apply(state);
     for (const id of changed) {
       const plot = plotById(id)!;
+      if (aptBuildingOnPlot(id)) { plot.status = 'occupied'; continue; } // apartment buildings keep their plots
       const view = occupancy.tenants.get(id);
       streamer.setTenant(
         plot,
@@ -1292,6 +1382,7 @@ async function boot(): Promise<void> {
       }
     }
     landmarks.update(elapsed);
+    carShowroom.update(elapsed);
     homeZone.update(elapsed, feetNow.x, feetNow.z);
     if (!shiftPaying && workZone.update(dt, elapsed, feetNow.x, feetNow.z) && lifeBackend.completeShift) {
       shiftPaying = true;

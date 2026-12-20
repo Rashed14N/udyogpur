@@ -4,6 +4,9 @@
  * Gives every Phone Jobs/Home/Police button a REAL physical destination in the 3D world.
  */
 
+import { plotById } from '../config/cityPlan';
+import { aptBuildingById, aptUnitById } from '../housing/aptCatalog';
+
 export interface CityLandmark {
   id: string;
   plotId: string;
@@ -48,6 +51,9 @@ export const CITY_LANDMARKS: readonly CityLandmark[] = [
   { id: 'apt-o102', plotId: 'SW-14', name: 'Old Town Court', kind: 'apartment', district: 'Old Town', x: -520, z: 540, color: '#a855f7' },
   { id: 'apt-s401', plotId: 'NW-11', name: 'Skyline Residences', kind: 'apartment', district: 'Skyline Heights', x: -540, z: -520, color: '#38bdf8' },
   { id: 'apt-g105', plotId: 'S-06', name: 'Green Meadows Apt', kind: 'apartment', district: 'Green Meadows', x: 0, z: 500, color: '#22c55e' },
+
+  // Stage F Car Showroom (displays all 10 sculpted cars on rotating turntables)
+  { id: 'car_showroom', plotId: 'E-02', name: 'City Motors Showroom', kind: 'shop', district: 'Bazaar Quarter', x: 460, z: -80, color: '#f59e0b' },
 ];
 
 const EMPLOYER_TO_LANDMARK: Record<string, string> = {
@@ -86,5 +92,12 @@ export function landmarkForEmployer(employer: string): CityLandmark | undefined 
 }
 
 export function landmarkForApartment(unitId: string): CityLandmark | undefined {
-  return CITY_LANDMARKS.find((l) => l.id === unitId);
+  const fixed = CITY_LANDMARKS.find((l) => l.id === unitId);
+  if (fixed) return fixed;
+  // Flats of the walk-in apartment buildings share their building's plot.
+  const u = aptUnitById(unitId);
+  const b = u ? aptBuildingById(u.buildingId) : undefined;
+  const plot = b ? plotById(b.plotId) : undefined;
+  if (!b || !plot) return undefined;
+  return { id: unitId, plotId: plot.id, name: b.name, kind: 'apartment', district: String(plot.district), x: plot.frontX, z: plot.frontZ, color: '#10b981' };
 }
