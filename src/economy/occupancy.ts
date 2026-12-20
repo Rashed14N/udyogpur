@@ -6,6 +6,7 @@
 import { PLOTS, plotById, type Plot, type PlotTenant, type PlotTenants } from '../config/cityPlan';
 import type { Booking, PublicState, Startup } from '../net/types';
 import { floorSpace, itemById, spaceFloor, type ItemModel, type Space } from './catalog';
+import type { RoomSpec } from './rooms';
 import { typeForPlot, type BuildingType } from './buildingTypes';
 
 export interface TenantView {
@@ -17,6 +18,8 @@ export interface TenantView {
   key: string;
   /** Furniture and tech per floor (0 = ground), in the order bought. */
   furniture: ItemModel[][];
+  /** Room plan per floor (0 = ground); an empty list means no plan. */
+  plans: RoomSpec[][];
 }
 
 const MAX_PER_FLOOR = 14;
@@ -63,7 +66,7 @@ export class Occupancy {
       const s = this.startups.get(b.startupId)!;
       const t: PlotTenant = { startupId: s.id, name: s.nameEn, colour: s.colour, monogram: s.monogram };
       const type = typeForPlot(plot);
-      const view: TenantView = next.get(plot.id) ?? { plot, type, tenants: { floors: new Array(type.floors).fill(undefined) }, key: '', furniture: Array.from({ length: type.floors }, () => [] as ItemModel[]) };
+      const view: TenantView = next.get(plot.id) ?? { plot, type, tenants: { floors: new Array(type.floors).fill(undefined) }, key: '', furniture: Array.from({ length: type.floors }, () => [] as ItemModel[]), plans: Array.from({ length: type.floors }, () => [] as RoomSpec[]) };
       const own = items.get(s.id) ?? [];
       const floor = spaceFloor(b.space);
       if (floor === null) {
@@ -76,7 +79,13 @@ export class Occupancy {
       }
       next.set(plot.id, view);
     }
-    for (const v of next.values()) v.key = JSON.stringify([v.type.id, v.tenants, v.furniture]);
+    // A plan counts only on a floor somebody rents.
+    for (const fp of state.plans ?? []) {
+      const v = next.get(fp.plotId);
+      if (!v || fp.floor < 0 || fp.floor >= v.type.floors) continue;
+      if (v.tenants.whole || v.tenants.floors[fp.floor]) v.plans[fp.floor] = fp.rooms;
+    }
+    for (const v of next.values()) v.key = JSON.stringify([v.type.id, v.tenants, v.furniture, v.plans]);
 
     const changed = new Set<string>();
     for (const [id, old] of this.tenants) if (next.get(id)?.key !== old.key) changed.add(id);

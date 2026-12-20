@@ -79,4 +79,32 @@ describe('Occupancy (bookings → plots)', () => {
     o.apply({ ...base, designs: [] });
     expect(plotById('N-15')!.typeId).toBeUndefined();
   });
+  describe('room plans', () => {
+    const base = (plans: PublicState['plans']): PublicState => ({ startups: [startup('a', 'Alpha')], bookings: [booking('1', 'a', 'N-15', 'floor:0')], orders: [], services: [], designs: [], plans, today: '2026-12-18' });
+    const rooms = [{ kind: 'meeting' as const, size: 'S' as const }];
+
+    it('a saved plan appears in the view\'s plans for that floor', () => {
+      const o = new Occupancy();
+      o.apply(base([{ plotId: 'N-15', floor: 0, rooms }]));
+      const v = o.tenants.get('N-15')!;
+      expect(v.plans).toEqual([rooms, []]);
+      expect(v.plans.length).toBe(v.type.floors);
+    });
+
+    it('saving or changing a plan changes the key and reports the plot as changed', () => {
+      const o = new Occupancy();
+      expect([...o.apply(base([]))]).toEqual(['N-15']);
+      expect([...o.apply(base([{ plotId: 'N-15', floor: 0, rooms }]))]).toEqual(['N-15']);
+      expect(o.apply(base([{ plotId: 'N-15', floor: 0, rooms }])).size).toBe(0);
+      expect([...o.apply(base([{ plotId: 'N-15', floor: 0, rooms: [{ kind: 'meeting', size: 'M' }] }]))]).toEqual(['N-15']);
+    });
+
+    it('a plan on a floor with no tenant is ignored', () => {
+      const o = new Occupancy();
+      const changed = o.apply(base([{ plotId: 'N-15', floor: 1, rooms }, { plotId: 'N-15', floor: 9, rooms }]));
+      expect(o.tenants.get('N-15')!.plans).toEqual([[], []]);
+      expect([...changed]).toEqual(['N-15']);
+      expect(o.apply(base([])).size).toBe(0);
+    });
+  });
 });
