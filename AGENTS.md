@@ -23,6 +23,7 @@ The owner writes in Bangla/English mixed ("Banglish"). Reply the same way, keep 
 - `vercel.json` sets 1-year `immutable` cache for `/assets/*`. The service worker (`public/sw.js`) is cache-first for `/assets/*` and network-first for pages.
 - Env vars (set in Vercel, not in git): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`. Without them the City Center says "Booking service is offline".
 - Dev URL flags: `?backend=local` (in-memory), `?backend=offline`, `?product=<id>`.
+- Car Studio (`car-studio/index.html`): standalone offline HTML editor for sculpting the 10 cars. When the owner exports `udyogpur-car-designs.json` or snippets from it, apply them to `src/vehicle/carProfiles.ts` and `src/config/cars.ts` (keep `tests/unit/cars.test.ts` green).
 - The environment the previous AI used could not reach github.com; the owner pushes from their own PowerShell.
 
 ## Known open points

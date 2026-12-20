@@ -177,6 +177,10 @@ All standard `48 × 40 m` plots (outside Main Street) can be built as any of **3
   Initialised git, pushed to GitHub, deployed on Vercel (Ready). Added `CHECKLIST.md`, `AGENTS.md`, `vercel.json` (1-year immutable cache for `/assets/*`). `npm run build` passes (9.1 MB raw, 2.4 MB brotli; `rapier` 1.17 MB and `three` 277 kB brotli are the big files). Supabase env vars and live tests are still to do.
 - **`2026-12-20` — 10 Drivable Cars & Garage:**
   Added 10 free cars (`src/config/cars.ts`: City Hatch, Family Sedan, Sport Coupe, Super Car, Family SUV, Pickup Truck, Microbus, City Cab, CNG Auto-rickshaw, Electric Pod) with 8 paint colours, an arcade bicycle driving model (`src/vehicle/vehicleModel.ts`), extruded 3D car meshes (`src/vehicle/carProfiles.ts`, `src/vehicle/carMesh.ts`), Rapier collision + smooth chase/driver cameras (`src/vehicle/driving.ts`), Web Audio engine/screech/horn/crash sounds (`src/audio/sound.ts`), Garage picker (`G` / `src/ui/garage.ts`), speedometer HUD, mobile touch driving controls, and full EN/BN text. `npm run typecheck` and `npm run test:unit` (25 files, 254 tests including `tests/unit/cars.test.ts`) pass.
+- **`2026-12-20` — Car Studio HTML Designer (`car-studio/`):**
+  Created standalone offline HTML designer ([car-studio/index.html](car-studio/index.html), [car-studio/README.md](car-studio/README.md)) to visually sculpt all 10 car side profiles (tub + cabin vertices), tune dimensions and driving feel, preview Side/Top/Front + Garage Card, save/import JSON, and export ready-to-paste `carProfiles.ts` & `cars.ts` snippets before updating the 3D game.
+- **`2026-12-20` — Real-Car 3D Visual Upgrade:**
+  Upgraded `src/vehicle/carMesh.ts` and `car-studio/index.html` previews for a realistic automotive look while keeping ~12 draw calls per car: beveled extrusions, clearcoat metallic paint (`MeshPhysicalMaterial`), tinted clearcoat glass, flared wheel arches & dark wheel wells, 5-twin-spoke alloy rims with brake discs & calipers, headlights with DRLs + amber corners, LED taillights with reverse lamps, door handles, side mirrors on stalks, wipers, shark-fin antenna, chrome exhaust tips, license plates, interior screen/headrests/mirror, style extras (GT wing, diffuser fins, ducktail, pickup sports bar, CNG yellow bars/round lamp, EV lightbar), and a soft radial contact shadow underneath.
 
 ---
 
@@ -278,6 +282,7 @@ src/
 
 vercel.json                 Cache headers for Vercel
 AGENTS.md · CHECKLIST.md    Rules for AI assistants · launch/improvement checklist
+car-studio/                 Standalone HTML car designer (sculpt profiles → export TS/JSON)
 
 scripts/                    copy-decoders.mjs, precompress.mjs, serve.mjs, db-sql.mjs
 supabase/                   schema.sql (tables, RLS, RPCs, generated seed block, migrations)

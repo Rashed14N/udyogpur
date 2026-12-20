@@ -13,6 +13,7 @@ Legend: `[x]` done · `[ ]` to do · 🔴 must before real users · 🟡 should 
 - [x] `PROJECT_NOTES.md` written
 - [x] Git initialised, pushed to GitHub (`main`)
 - [x] Deployed on Vercel (status Ready), works on mobile
+- [x] 10 free drivable cars + Garage (`G`) + smooth arcade driving model + Car Studio HTML designer (`car-studio/index.html`)
 
 ## B. Launch essentials (do first)
 
@@ -81,6 +82,7 @@ Startups can rent a floor but cannot show their own product. Everything here clo
 - [ ] 🟡 Free 1-month starter stall so founders can try before spending coins
 - [ ] 🟢 Invite 5–10 real startups for a pilot and collect feedback
 - [ ] 🟢 Phase 4: Rooms on Demand (12 room kinds, planner UI, `save_floor_plan`)
+- [ ] 🟢 Refine all 10 car shapes/proportions in `car-studio/index.html`, export JSON/snippets, and apply to `src/vehicle/carProfiles.ts` & `src/config/cars.ts`
 
 ---
 
